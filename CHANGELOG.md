@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.4] - 2026-12-05
+
+### Changed
+
+- New README and gallery image, plus npm, CI and licence badges and a link to the npm page. No code changes.
+
 ## [0.1.3] - 2026-12-05
 
 ### Added
