@@ -6,7 +6,10 @@ A [pi](https://pi.dev) extension that shows how much of each AI subscription pla
 Claude 5h ━━─── 34% ↻2h10m · 7d ━━━── 61% ↻Sat
 ```
 
+![/plan-limits report and footer in pi](https://raw.githubusercontent.com/bishalr0y/pi-plan-limits/main/assets/screenshot.png)
+
 - **Footer** shows the active provider and follows `/model` switches. Percentages are green, turning yellow at 70% and red at 90%. Colours follow your pi theme.
+- **Warnings**: a one-time notice when a window reaches 90%, and another if it reaches 100%, with the time until it resets.
 - **`/plan-limits`** lists every provider you are logged in to, with plan name, all windows and absolute reset times. `/plan-limits refresh` skips the cache; `/plan-limits all` also lists providers you are not logged in to, with the reason.
 
 It asks each provider's own usage endpoint, so the numbers are account-wide. Usage from the vendor's app, CLI or another machine counts too.
@@ -25,7 +28,7 @@ pi install git:github.com/bishalr0y/pi-plan-limits@v0.1.2
 |---|---|---|---|
 | Claude | `pi-claude-cli`, `anthropic`, `claude-code` | 5h, 7d, per-model weekly | `pi-claude-cli` message diagnostics (no request); Claude Code login (macOS Keychain, `~/.claude/.credentials.json`); pi `anthropic` OAuth |
 | Codex | `openai-codex` | 5h, weekly | pi `openai-codex` login (`/login`) |
-| Cursor | `cursor` (from [pi-cursor-sdk](https://www.npmjs.com/package/pi-cursor-sdk)) | included usage per period (weekly/monthly) | `CURSOR_API_KEY`; pi `cursor` key; cursor-agent login; Cursor app |
+| Cursor | `cursor` (from [pi-cursor-sdk](https://www.npmjs.com/package/pi-cursor-sdk)) | included usage per period (weekly/monthly) | `CURSOR_API_KEY`; cursor-agent login; Cursor app; pi `cursor` key |
 
 An adapter turns on only when pi has one of its providers registered. A provider without credentials is hidden from the footer and shown with the reason in `/plan-limits`.
 
@@ -62,3 +65,9 @@ pi install ~/Developer/playground/pi-plan-limits # local dev install, then /relo
 ```
 
 Parser tests run against recorded responses in `test/fixtures/` with tokens removed. The Codex fixture is synthetic, based on CodexBar's decoder, until a real response is recorded.
+
+## Releasing
+
+1. Bump `version` in `package.json` and add a `## [x.y.z]` entry to `CHANGELOG.md`.
+2. Commit, then tag and push: `git tag -a vX.Y.Z -m vX.Y.Z && git push origin main vX.Y.Z`.
+3. The `Publish` workflow checks that the tag matches `package.json`, runs the tests and publishes to npm with trusted publishing. Approve the release on npmjs.com if staged publishing is on.
