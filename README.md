@@ -1,0 +1,64 @@
+# pi-plan-limits
+
+A [pi](https://pi.dev) extension that shows how much of each AI subscription plan you have used and when each limit resets.
+
+```
+5h 34% ↻2h10m · 7d 61% ↻Sat
+```
+
+- **Footer** shows the active provider and follows `/model` switches. It turns yellow at 70% and red at 90%.
+- **`/plan-limits`** lists every provider you are logged in to, with plan name, all windows and absolute reset times. `/plan-limits refresh` skips the cache.
+
+It asks each provider's own usage endpoint, so the numbers are account-wide. Usage from the vendor's app, CLI or another machine counts too.
+
+## Install
+
+```bash
+pi install npm:pi-plan-limits
+# or
+pi install git:github.com/bishalr0y/pi-plan-limits@v0.1.0
+```
+
+## Providers
+
+| Adapter | pi providers | Windows | Credentials (read-only, in order) |
+|---|---|---|---|
+| Claude | `pi-claude-cli`, `anthropic`, `claude-code` | 5h, 7d, per-model weekly | `pi-claude-cli` message diagnostics (no request); Claude Code login (macOS Keychain, `~/.claude/.credentials.json`); pi `anthropic` OAuth |
+| Codex | `openai-codex` | 5h, weekly | pi `openai-codex` login (`/login`) |
+| Cursor | `cursor` (from [pi-cursor-sdk](https://www.npmjs.com/package/pi-cursor-sdk)) | included usage per period (weekly/monthly) | `CURSOR_API_KEY`; pi `cursor` key; cursor-agent login; Cursor app |
+
+An adapter turns on only when pi has one of its providers registered. A provider without credentials is hidden from the footer and shown with the reason in `/plan-limits`.
+
+All three usage endpoints are undocumented and may change. Parsers are tolerant, and a failed fetch keeps the last good numbers marked `(stale)`.
+
+## Safety
+
+- **Credentials are only read.** Claude Code's OAuth token is never refreshed: refreshing rotates the refresh token and logs the `claude` CLI out. When it has expired, the footer goes stale until the CLI renews it.
+- Each credential is sent only to its own provider's usage endpoint. Tokens are never logged, stored or put in error messages. Cursor access tokens minted from an API key are cached in memory only.
+- Requests: at most one per provider every 5 minutes. After errors it backs off (2 min, doubling, up to 1 h). After HTTP 429 it backs off for at least 10 min or `Retry-After`. With `pi-claude-cli`, Claude numbers come free with each response.
+
+## Adding a provider
+
+Add one file to `src/adapters/` that exports a `PlanLimitsAdapter` (see `src/core/types.ts`). It is discovered automatically. `src/core` and `src/adapters` do not import pi, so the fetch layer can be reused outside pi.
+
+```ts
+export const myAdapter: PlanLimitsAdapter = {
+  id: "my",
+  displayName: "My Provider",
+  piProviders: ["my-provider"],
+  async hasCredentials(env) { /* { ok: true, source } | { ok: false, reason } */ },
+  async fetch(signal, env) { /* PlanSnapshot */ },
+  fromAssistantMessage(message) { /* optional: free data from responses */ },
+};
+```
+
+## Development
+
+```bash
+npm install
+npm run check                                    # typecheck + tests (node --test, no deps)
+pi -e . -p "/plan-limits"                        # one-off run without installing
+pi install ~/Developer/playground/pi-plan-limits # local dev install, then /reload after edits
+```
+
+Parser tests run against recorded responses in `test/fixtures/` with tokens removed. The Codex fixture is synthetic, based on CodexBar's decoder, until a real response is recorded.

@@ -1,0 +1,22 @@
+{
+  "role": "assistant",
+  "provider": "pi-claude-cli",
+  "diagnostics": [
+    {
+      "type": "pi-claude-cli.rate-limit",
+      "timestamp": 1796456971725,
+      "details": {
+        "status": "allowed",
+        "rateLimitType": "five_hour",
+        "resetsAt": 1796473800,
+        "isUsingOverage": false,
+        "overageStatus": "rejected",
+        "overageDisabledReason": "org_level_disabled",
+        "five_hour_utilization": 0.08,
+        "five_hour_resetsAt": 1796473800,
+        "seven_day_utilization": 0.74,
+        "seven_day_resetsAt": 1796562000
+      }
+    }
+  ]
+}
