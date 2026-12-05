@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SnapshotCache } from "../src/core/cache.ts";
-import { bar, formatReport, formatResetShort, formatStatus, levelFor } from "../src/core/format.ts";
+import { isIdle, SnapshotCache } from "../src/core/cache.ts";
+import { bar, formatReport, formatResetShort, formatStatus, hiddenHint, levelFor, parseReportArgs, visibleEntries } from "../src/core/format.ts";
 import { loadAdapters } from "../src/adapters/index.ts";
 import { adapterForProvider, enabledAdapters } from "../src/core/registry.ts";
 import { HttpError, type AdapterEnv, type PlanLimitsAdapter, type PlanSnapshot } from "../src/core/types.ts";
@@ -155,4 +155,44 @@ test("adapters are auto-discovered and gated by registered providers", async () 
   assert.equal(adapterForProvider(all, "pi-claude-cli")?.id, "claude");
   assert.equal(adapterForProvider(all, "cursor")?.id, "cursor");
   assert.equal(adapterForProvider(all, "openrouter"), undefined);
+});
+
+test("cache: idle polls use the longer TTL", async () => {
+  let t = 0;
+  const cache = new SnapshotCache({ ttlMs: 1000, idleTtlMs: 5000 }, () => t);
+  const a = fakeAdapter(async () => snap(10, t));
+  await cache.refresh(a, env);
+  t = 2000; // past the active TTL, inside the idle TTL
+  assert.equal(await cache.refresh(a, env, { idle: true }), "fresh");
+  assert.equal(await cache.refresh(a, env), "fetched");
+  t = 8000;
+  assert.equal(await cache.refresh(a, env, { idle: true }), "fetched");
+  assert.equal(a.calls, 3);
+});
+
+test("isIdle after 10 minutes without activity", () => {
+  assert.equal(isIdle(0, 9 * 60_000), false);
+  assert.equal(isIdle(0, 10 * 60_000), true);
+});
+
+test("report args: refresh and all in any order", () => {
+  assert.deepEqual(parseReportArgs(""), { refresh: false, all: false });
+  assert.deepEqual(parseReportArgs("all refresh"), { refresh: true, all: true });
+  assert.deepEqual(parseReportArgs(" Refresh "), { refresh: true, all: false });
+});
+
+test("report hides providers without login unless all or active", () => {
+  const entries = [
+    { name: "Claude", active: true },
+    { name: "Codex", missing: true },
+    { name: "Cursor", missing: true, active: false },
+  ];
+  assert.deepEqual(visibleEntries(entries, false).shown.map((e) => e.name), ["Claude"]);
+  assert.equal(visibleEntries(entries, false).hidden, 2);
+  assert.equal(visibleEntries(entries, true).shown.length, 3);
+  const activeMissing = [{ name: "Codex", missing: true, active: true }];
+  assert.equal(visibleEntries(activeMissing, false).shown.length, 1);
+  assert.equal(hiddenHint(0), undefined);
+  assert.equal(hiddenHint(1), "1 provider not logged in · /plan-limits all to show");
+  assert.equal(hiddenHint(2), "2 providers not logged in · /plan-limits all to show");
 });

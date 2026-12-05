@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2] - 2026-12-05
+
+### Changed
+
+- `/plan-limits` hides providers you are not logged in to and says how many it hid. `/plan-limits all` lists them with the reason. The active provider always shows.
+- Background refreshes slow to every 20 minutes after 10 minutes without activity, to stay clear of provider rate limits. Refreshes after each run and on model change are unchanged.
+
 ## [0.1.1] - 2026-12-05
 
 ### Changed

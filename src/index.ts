@@ -2,8 +2,17 @@
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { Box, Text } from "@earendil-works/pi-tui";
 import { loadAdapters } from "./adapters/index.ts";
-import { SnapshotCache } from "./core/cache.ts";
-import { formatReport, formatStatus, type Paint, type ReportEntry, type Tone } from "./core/format.ts";
+import { isIdle, SnapshotCache } from "./core/cache.ts";
+import {
+  formatReport,
+  formatStatus,
+  hiddenHint,
+  parseReportArgs,
+  visibleEntries,
+  type Paint,
+  type ReportEntry,
+  type Tone,
+} from "./core/format.ts";
 import { adapterForProvider, enabledAdapters } from "./core/registry.ts";
 import type { AdapterEnv, PlanLimitsAdapter } from "./core/types.ts";
 
@@ -35,6 +44,8 @@ function paintWith(theme: Theme): Paint {
 interface StoredReport {
   entries?: ReportEntry[];
   at?: string;
+  /** Providers hidden because they have no login (0.1.2+). */
+  hidden?: number;
   /** v0.1.0 entries stored pre-formatted text. */
   text?: string;
 }
@@ -86,10 +97,16 @@ export default async function planLimits(pi: ExtensionAPI) {
     ctx.ui.setStatus(STATUS_KEY, text || undefined);
   }
 
-  async function refreshActive(ctx: ExtensionContext, force = false) {
+  /** Last time the user did something; background polls slow down when idle. */
+  let lastActivity = Date.now();
+  const touch = () => {
+    lastActivity = Date.now();
+  };
+
+  async function refreshActive(ctx: ExtensionContext, opts: { idle?: boolean } = {}) {
     const adapter = activeAdapter(ctx);
     if (!adapter) return render(ctx);
-    await cache.refresh(adapter, env, { force });
+    await cache.refresh(adapter, env, { idle: opts.idle });
     render(ctx);
   }
 
@@ -114,6 +131,7 @@ export default async function planLimits(pi: ExtensionAPI) {
 
   pi.on("session_start", async (_event, ctx) => {
     ctxRef = ctx;
+    touch();
     computeEnabled(ctx);
     // Seed from the newest usage-carrying message already in this session.
     const branch = ctx.sessionManager.getBranch();
@@ -131,13 +149,22 @@ export default async function planLimits(pi: ExtensionAPI) {
     ticker = setInterval(() => {
       if (!ctxRef) return;
       render(ctxRef);
-      void refreshActive(ctxRef);
+      void refreshActive(ctxRef, { idle: isIdle(lastActivity) });
     }, TICK_MS);
     ticker.unref?.();
   });
 
+  pi.on("input", async () => {
+    touch();
+  });
+
+  pi.on("agent_start", async () => {
+    touch();
+  });
+
   pi.on("model_select", async (_event, ctx) => {
     ctxRef = ctx;
+    touch();
     render(ctx);
     void refreshActive(ctx);
   });
@@ -148,6 +175,7 @@ export default async function planLimits(pi: ExtensionAPI) {
 
   pi.on("agent_settled", async (_event, ctx) => {
     ctxRef = ctx;
+    touch();
     void refreshActive(ctx);
   });
 
@@ -159,11 +187,13 @@ export default async function planLimits(pi: ExtensionAPI) {
 
   pi.registerEntryRenderer(REPORT_ENTRY, (entry, _opts, theme) => {
     const data = (entry as { data?: StoredReport }).data ?? {};
-    const body = data.entries
+    const hint = hiddenHint(data.hidden ?? 0);
+    let body = data.entries
       ? data.entries.length
         ? formatReport(reviveEntries(data.entries), data.at ? new Date(data.at) : new Date(), paintWith(theme))
-        : theme.fg("dim", "No supported providers are configured in pi.")
+        : theme.fg("dim", hint ? "No providers logged in." : "No supported providers are configured in pi.")
       : (data.text ?? "");
+    if (hint) body += `\n\n${theme.fg("dim", hint)}`;
     const title = `${theme.fg("accent", "◆")} ${theme.bold("Plan limits")}`;
     // No background fill: the report sits on the terminal background like the rest of the transcript.
     const box = new Box(1, 1);
@@ -172,12 +202,16 @@ export default async function planLimits(pi: ExtensionAPI) {
   });
 
   pi.registerCommand("plan-limits", {
-    description: "Show plan usage and reset times for every provider (`refresh` skips the cache)",
-    getArgumentCompletions: (prefix) => ("refresh".startsWith(prefix) ? [{ value: "refresh", label: "refresh" }] : null),
+    description: "Show plan usage and reset times (`refresh` skips the cache, `all` includes providers you are not logged in to)",
+    getArgumentCompletions: (prefix) => {
+      const options = ["refresh", "all", "refresh all"].filter((o) => o.startsWith(prefix.trim()));
+      return options.length ? options.map((o) => ({ value: o, label: o })) : null;
+    },
     handler: async (args, ctx) => {
       ctxRef = ctx;
+      touch();
       computeEnabled(ctx);
-      const force = args.trim() === "refresh";
+      const { refresh: force, all } = parseReportArgs(args);
       const active = activeAdapter(ctx);
       if (ctx.hasUI) ctx.ui.setStatus(STATUS_KEY, ctx.ui.theme.fg("dim", "plan limits: checking…"));
 
@@ -185,7 +219,7 @@ export default async function planLimits(pi: ExtensionAPI) {
         enabled.map(async (adapter): Promise<ReportEntry> => {
           const base = { name: adapter.displayName, active: adapter === active };
           const creds = await adapter.hasCredentials(env).catch(() => ({ ok: false as const, reason: "credential check failed" }));
-          if (!creds.ok) return { ...base, note: creds.reason };
+          if (!creds.ok) return { ...base, note: creds.reason, missing: true };
           const result = await cache.refresh(adapter, env, { force });
           const s = cache.get(adapter.id);
           let note = s.stale && s.error ? `last refresh failed: ${s.error}` : undefined;
@@ -196,8 +230,17 @@ export default async function planLimits(pi: ExtensionAPI) {
       render(ctx);
 
       const now = new Date();
-      const text = entries.length ? formatReport(entries, now) : "No supported providers are configured in pi.";
-      if (ctx.mode === "tui") pi.appendEntry(REPORT_ENTRY, { entries, at: now.toISOString() } satisfies StoredReport);
+      const { shown, hidden } = visibleEntries(entries, all);
+      const hint = hiddenHint(hidden);
+      let text = shown.length
+        ? formatReport(shown, now)
+        : hint
+          ? "No providers logged in."
+          : "No supported providers are configured in pi.";
+      if (hint) text += `\n\n${hint}`;
+      if (ctx.mode === "tui") {
+        pi.appendEntry(REPORT_ENTRY, { entries: shown, at: now.toISOString(), hidden } satisfies StoredReport);
+      }
       else if (ctx.hasUI) ctx.ui.notify(text, "info");
       else console.log(text);
     },

@@ -3,6 +3,8 @@ import { HttpError, CredentialUnavailableError, type AdapterEnv, type PlanLimits
 export interface CachePolicy {
   /** Snapshots younger than this are served without a request. */
   ttlMs: number;
+  /** TTL while the user is idle: background polls back off to this. */
+  idleTtlMs: number;
   /** First backoff after a 429 without Retry-After; doubles per failure. */
   rateLimitBackoffMs: number;
   /** First backoff after other failures; doubles per failure. */
@@ -12,6 +14,7 @@ export interface CachePolicy {
 
 export const DEFAULT_POLICY: CachePolicy = {
   ttlMs: 5 * 60_000,
+  idleTtlMs: 20 * 60_000,
   rateLimitBackoffMs: 10 * 60_000,
   errorBackoffMs: 2 * 60_000,
   maxBackoffMs: 60 * 60_000,
@@ -30,6 +33,13 @@ export interface AdapterState {
 }
 
 export type RefreshResult = "fresh" | "fetched" | "failed" | "backoff";
+
+/** No user activity for this long counts as idle. */
+export const IDLE_AFTER_MS = 10 * 60_000;
+
+export function isIdle(lastActivityMs: number, now: number = Date.now(), idleAfterMs: number = IDLE_AFTER_MS): boolean {
+  return now - lastActivityMs >= idleAfterMs;
+}
 
 /** Per-adapter snapshot cache with stale-on-error and backoff. */
 export class SnapshotCache {
@@ -63,9 +73,10 @@ export class SnapshotCache {
     s.backoffUntil = undefined;
   }
 
-  isFresh(id: string): boolean {
+  isFresh(id: string, idle = false): boolean {
     const snap = this.get(id).snapshot;
-    return !!snap && this.now() - snap.fetchedAt.getTime() < this.policy.ttlMs;
+    const ttl = idle ? Math.max(this.policy.ttlMs, this.policy.idleTtlMs) : this.policy.ttlMs;
+    return !!snap && this.now() - snap.fetchedAt.getTime() < ttl;
   }
 
   /**
@@ -75,14 +86,14 @@ export class SnapshotCache {
   async refresh(
     adapter: PlanLimitsAdapter,
     env: AdapterEnv,
-    opts: { force?: boolean; signal?: AbortSignal } = {},
+    opts: { force?: boolean; idle?: boolean; signal?: AbortSignal } = {},
   ): Promise<RefreshResult> {
     const s = this.get(adapter.id);
     if (s.inflight) {
       await s.inflight;
       return s.stale ? "failed" : "fetched";
     }
-    if (!opts.force && this.isFresh(adapter.id)) return "fresh";
+    if (!opts.force && this.isFresh(adapter.id, opts.idle)) return "fresh";
     if (s.backoffUntil && this.now() < s.backoffUntil) return "backoff";
 
     let result: RefreshResult = "fetched";

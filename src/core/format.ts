@@ -117,6 +117,37 @@ export interface ReportEntry {
   /** Last error, or the reason credentials are missing. */
   note?: string;
   active?: boolean;
+  /** No credentials for this provider on this machine. */
+  missing?: boolean;
+}
+
+export interface ReportArgs {
+  /** Skip the cache. */
+  refresh: boolean;
+  /** Include providers you are not logged in to. */
+  all: boolean;
+}
+
+/** `/plan-limits [refresh] [all]`, in any order. */
+export function parseReportArgs(args: string): ReportArgs {
+  const words = new Set(args.trim().toLowerCase().split(/\s+/).filter(Boolean));
+  return { refresh: words.has("refresh"), all: words.has("all") };
+}
+
+/**
+ * Providers without credentials are hidden unless `all` is set. The active
+ * provider always shows, so a missing login for the model you use is visible.
+ */
+export function visibleEntries(entries: ReportEntry[], all: boolean): { shown: ReportEntry[]; hidden: number } {
+  if (all) return { shown: entries, hidden: 0 };
+  const shown = entries.filter((e) => !e.missing || e.active);
+  return { shown, hidden: entries.length - shown.length };
+}
+
+/** Footer line under the report when providers were hidden. */
+export function hiddenHint(hidden: number): string | undefined {
+  if (hidden <= 0) return undefined;
+  return `${hidden} provider${hidden === 1 ? "" : "s"} not logged in · /plan-limits all to show`;
 }
 
 /** Multi-line report for /plan-limits. */
