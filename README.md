@@ -61,7 +61,7 @@ export const myAdapter: PlanLimitsAdapter = {
 npm install
 npm run check                                    # typecheck + tests (node --test, no deps)
 pi -e . -p "/plan-limits"                        # one-off run without installing
-pi install ~/Developer/playground/pi-plan-limits # local dev install, then /reload after edits
+pi install /path/to/pi-plan-limits               # local dev install, then /reload after edits
 ```
 
 Parser tests run against recorded responses in `test/fixtures/` with tokens removed. The Codex fixture is synthetic, based on CodexBar's decoder, until a real response is recorded.

@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.3] - 2026-12-05
+
+### Added
+
+- One-time warning when a footer window reaches 90%, and another if it reaches 100%, with the time until it resets. Each window warns once per reset period.
+- Screenshot for the pi.dev package gallery and the README.
+
+### Changed
+
+- Cursor tries the cursor-agent login and the Cursor app before pi's `cursor` key, and remembers which login worked. `/plan-limits` shows which one it used.
+
 ## [0.1.2] - 2026-12-05
 
 ### Changed
