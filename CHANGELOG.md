@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1] - 2026-12-05
+
+### Changed
+
+- Footer leads with the provider name, adds a small usage bar per window, and shows bold percentages in green, yellow (70%) or red (90%) from your pi theme.
+- `/plan-limits` report drops the solid background, adds a title, usage bars, an active-provider marker and "resets in …" times, with a blank line between providers.
+
 ## [0.1.0] - 2026-12-05
 
 ### Added

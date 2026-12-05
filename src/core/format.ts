@@ -1,9 +1,12 @@
 import type { PlanSnapshot, PlanWindow } from "./types.ts";
 
-export type Level = "ok" | "warning" | "critical" | "dim";
+/** Usage levels by threshold. */
+export type Level = "ok" | "warning" | "critical";
+/** Every tone the formatter asks for. The host maps them to its theme. */
+export type Tone = Level | "dim" | "muted" | "accent" | "title" | "strong";
 /** Colouring hook so core stays free of pi's theme. */
-export type Paint = (level: Level, text: string) => string;
-const plain: Paint = (_l, t) => t;
+export type Paint = (tone: Tone, text: string) => string;
+const plain: Paint = (_t, text) => text;
 
 export const WARNING_PCT = 70;
 export const CRITICAL_PCT = 90;
@@ -64,26 +67,47 @@ export function effectivePct(w: PlanWindow, now: Date): number {
   return w.resetsAt && w.resetsAt.getTime() <= now.getTime() ? 0 : w.usedPct;
 }
 
-function windowShort(w: PlanWindow, now: Date, paint: Paint): string {
+/** Usage bar: filled cells in the level colour, the rest dim. */
+export function bar(pct: number, cells: number, paint: Paint = plain): string {
+  const filled = Math.max(0, Math.min(cells, Math.round((pct / 100) * cells)));
+  // Show at least one cell for any non-zero use, so 1% is visible.
+  const n = pct > 0 && filled === 0 ? 1 : filled;
+  return paint(levelFor(pct), "━".repeat(n)) + paint("dim", "─".repeat(cells - n));
+}
+
+const FOOTER_BAR_CELLS = 5;
+const REPORT_BAR_CELLS = 20;
+
+function windowShort(w: PlanWindow, now: Date, paint: Paint, bars: boolean): string {
   const pct = effectivePct(w, now);
-  const reset = w.resetsAt && w.resetsAt > now ? ` ${paint("dim", `↻${formatResetShort(w.resetsAt, now)}`)}` : "";
-  return `${w.label} ${paint(levelFor(pct), fmtPct(pct))}${reset}`;
+  const level = levelFor(pct);
+  const parts = [paint("muted", w.label)];
+  if (bars) parts.push(bar(pct, FOOTER_BAR_CELLS, paint));
+  parts.push(paint(level, fmtPct(pct)));
+  if (w.resetsAt && w.resetsAt > now) parts.push(paint("dim", `↻${formatResetShort(w.resetsAt, now)}`));
+  return parts.join(" ");
 }
 
 export interface StatusOptions {
   stale?: boolean;
   now?: Date;
   paint?: Paint;
+  /** Provider name shown first, e.g. "Claude". */
+  name?: string;
+  /** Mini usage bars before each percentage. Default true. */
+  bars?: boolean;
 }
 
-/** Footer text: `5h 34% ↻2h10m · 7d 61% ↻Sat`. */
+/** Footer text: `Claude 5h ━━─── 34% ↻2h10m · 7d ━━━── 61% ↻Sat`. */
 export function formatStatus(snap: PlanSnapshot, opts: StatusOptions = {}): string {
   const now = opts.now ?? new Date();
   const paint = opts.paint ?? plain;
-  const parts = snap.windows.filter((w) => !w.detail).map((w) => windowShort(w, now, paint));
+  const bars = opts.bars ?? true;
+  const parts = snap.windows.filter((w) => !w.detail).map((w) => windowShort(w, now, paint, bars));
   if (parts.length === 0) return "";
-  const text = parts.join(paint("dim", " · "));
-  return opts.stale ? `${text} ${paint("dim", "(stale)")}` : text;
+  let text = parts.join(paint("dim", " · "));
+  if (opts.name) text = `${paint("accent", opts.name)} ${text}`;
+  return opts.stale ? `${text} ${paint("warning", "(stale)")}` : text;
 }
 
 export interface ReportEntry {
@@ -96,27 +120,37 @@ export interface ReportEntry {
 }
 
 /** Multi-line report for /plan-limits. */
-export function formatReport(entries: ReportEntry[], now: Date = new Date()): string {
-  const lines: string[] = [];
+export function formatReport(entries: ReportEntry[], now: Date = new Date(), paint: Paint = plain): string {
+  const blocks: string[] = [];
   for (const e of entries) {
-    const header = [e.active ? `▸ ${e.name}` : `  ${e.name}`];
-    if (e.snapshot?.plan) header.push(`(${e.snapshot.plan})`);
-    if (e.stale) header.push("[stale]");
+    const lines: string[] = [];
+    const marker = e.active ? paint("accent", "▸ ") : "  ";
+    const header = [marker + paint(e.active ? "title" : "strong", e.name)];
+    if (e.snapshot?.plan) header.push(paint("muted", e.snapshot.plan));
+    if (e.active) header.push(paint("dim", "· active"));
+    if (e.stale) header.push(paint("warning", "· stale"));
     lines.push(header.join(" "));
     if (e.snapshot) {
       const width = Math.max(...e.snapshot.windows.map((w) => w.label.length), 1);
       for (const w of e.snapshot.windows) {
-        const pct = fmtPct(effectivePct(w, now)).padStart(4);
-        const reset = w.resetsAt
-          ? `resets ${formatAbsolute(w.resetsAt)} (in ${formatDuration(w.resetsAt.getTime() - now.getTime())})`
+        const pct = effectivePct(w, now);
+        const reset = w.resetsAt && w.resetsAt > now
+          ? paint("dim", `resets in ${formatDuration(w.resetsAt.getTime() - now.getTime())} · ${formatAbsolute(w.resetsAt)}`)
           : "";
-        lines.push(`    ${w.label.padEnd(width)}  ${pct}  ${reset}`.trimEnd());
+        const row = [
+          paint("muted", w.label.padEnd(width)),
+          bar(pct, REPORT_BAR_CELLS, paint),
+          paint(levelFor(pct), fmtPct(pct).padStart(4)),
+          reset,
+        ];
+        lines.push(`    ${row.join("  ")}`.trimEnd());
       }
       const ageMs = now.getTime() - e.snapshot.fetchedAt.getTime();
       const src = e.snapshot.source ? ` via ${e.snapshot.source}` : "";
-      lines.push(`    updated ${ageMs < 60_000 ? "just now" : `${formatDuration(ageMs)} ago`}${src}`);
+      lines.push(paint("dim", `    updated ${ageMs < 60_000 ? "just now" : `${formatDuration(ageMs)} ago`}${src}`));
     }
-    if (e.note) lines.push(`    ${e.note}`);
+    if (e.note) lines.push(`    ${paint(e.snapshot ? "warning" : "dim", e.note)}`);
+    blocks.push(lines.join("\n"));
   }
-  return lines.join("\n");
+  return blocks.join("\n\n");
 }

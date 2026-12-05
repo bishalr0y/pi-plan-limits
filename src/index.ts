@@ -1,9 +1,9 @@
 // pi glue. The only file that touches pi APIs; src/core and src/adapters stay pi-free.
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { Box, Text } from "@earendil-works/pi-tui";
 import { loadAdapters } from "./adapters/index.ts";
 import { SnapshotCache } from "./core/cache.ts";
-import { formatReport, formatStatus, type Level, type Paint, type ReportEntry } from "./core/format.ts";
+import { formatReport, formatStatus, type Paint, type ReportEntry, type Tone } from "./core/format.ts";
 import { adapterForProvider, enabledAdapters } from "./core/registry.ts";
 import type { AdapterEnv, PlanLimitsAdapter } from "./core/types.ts";
 
@@ -11,6 +11,48 @@ const STATUS_KEY = "plan-limits";
 const REPORT_ENTRY = "plan-limits-report";
 /** Footer re-render (countdowns) and TTL-gated refresh of the active provider. */
 const TICK_MS = 60_000;
+
+/** Map formatter tones to pi theme tokens, so colours follow the user's theme. */
+function paintWith(theme: Theme): Paint {
+  const fg: Record<Exclude<Tone, "title" | "strong">, Parameters<Theme["fg"]>[0]> = {
+    ok: "success",
+    warning: "warning",
+    critical: "error",
+    dim: "dim",
+    muted: "muted",
+    accent: "accent",
+  };
+  return (tone, text) => {
+    if (tone === "title") return theme.bold(theme.fg("accent", text));
+    if (tone === "strong") return theme.bold(theme.fg("text", text));
+    const colored = theme.fg(fg[tone], text);
+    // Percentages carry the signal: make them bold so they stand out.
+    return tone === "ok" || tone === "warning" || tone === "critical" ? theme.bold(colored) : colored;
+  };
+}
+
+/** Report entries survive a session reload as JSON; revive the dates. */
+interface StoredReport {
+  entries?: ReportEntry[];
+  at?: string;
+  /** v0.1.0 entries stored pre-formatted text. */
+  text?: string;
+}
+
+function reviveEntries(entries: ReportEntry[]): ReportEntry[] {
+  return entries.map((e) =>
+    e.snapshot
+      ? {
+          ...e,
+          snapshot: {
+            ...e.snapshot,
+            fetchedAt: new Date(e.snapshot.fetchedAt),
+            windows: e.snapshot.windows.map((w) => ({ ...w, resetsAt: w.resetsAt ? new Date(w.resetsAt) : undefined })),
+          },
+        }
+      : e,
+  );
+}
 
 export default async function planLimits(pi: ExtensionAPI) {
   const all = await loadAdapters();
@@ -27,19 +69,6 @@ export default async function planLimits(pi: ExtensionAPI) {
 
   const activeAdapter = (ctx: ExtensionContext) => adapterForProvider(enabled, ctx.model?.provider);
 
-  const paintFor = (ctx: ExtensionContext): Paint => {
-    const theme = ctx.ui.theme;
-    const color: Record<Level, Parameters<typeof theme.fg>[0] | undefined> = {
-      ok: undefined,
-      warning: "warning",
-      critical: "error",
-      dim: "dim",
-    };
-    return (level, text) => {
-      const c = color[level];
-      return c ? theme.fg(c, text) : text;
-    };
-  };
 
   function render(ctx: ExtensionContext) {
     if (!ctx.hasUI) return;
@@ -49,7 +78,11 @@ export default async function planLimits(pi: ExtensionAPI) {
       ctx.ui.setStatus(STATUS_KEY, undefined);
       return;
     }
-    const text = formatStatus(state.snapshot, { stale: state.stale, paint: paintFor(ctx) });
+    const text = formatStatus(state.snapshot, {
+      stale: state.stale,
+      paint: paintWith(ctx.ui.theme),
+      name: adapter.displayName,
+    });
     ctx.ui.setStatus(STATUS_KEY, text || undefined);
   }
 
@@ -125,9 +158,16 @@ export default async function planLimits(pi: ExtensionAPI) {
   });
 
   pi.registerEntryRenderer(REPORT_ENTRY, (entry, _opts, theme) => {
-    const data = (entry as { data?: { text?: string } }).data;
-    const box = new Box(1, 0, (t) => theme.bg("customMessageBg", t));
-    box.addChild(new Text(`${theme.bold("Plan limits")}\n${data?.text ?? ""}`, 0, 0));
+    const data = (entry as { data?: StoredReport }).data ?? {};
+    const body = data.entries
+      ? data.entries.length
+        ? formatReport(reviveEntries(data.entries), data.at ? new Date(data.at) : new Date(), paintWith(theme))
+        : theme.fg("dim", "No supported providers are configured in pi.")
+      : (data.text ?? "");
+    const title = `${theme.fg("accent", "◆")} ${theme.bold("Plan limits")}`;
+    // No background fill: the report sits on the terminal background like the rest of the transcript.
+    const box = new Box(1, 1);
+    box.addChild(new Text(`${title}\n\n${body}`, 0, 0));
     return box;
   });
 
@@ -155,8 +195,9 @@ export default async function planLimits(pi: ExtensionAPI) {
       );
       render(ctx);
 
-      const text = entries.length ? formatReport(entries) : "No supported providers are configured in pi.";
-      if (ctx.mode === "tui") pi.appendEntry(REPORT_ENTRY, { text });
+      const now = new Date();
+      const text = entries.length ? formatReport(entries, now) : "No supported providers are configured in pi.";
+      if (ctx.mode === "tui") pi.appendEntry(REPORT_ENTRY, { entries, at: now.toISOString() } satisfies StoredReport);
       else if (ctx.hasUI) ctx.ui.notify(text, "info");
       else console.log(text);
     },

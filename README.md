@@ -3,10 +3,10 @@
 A [pi](https://pi.dev) extension that shows how much of each AI subscription plan you have used and when each limit resets.
 
 ```
-5h 34% ↻2h10m · 7d 61% ↻Sat
+Claude 5h ━━─── 34% ↻2h10m · 7d ━━━── 61% ↻Sat
 ```
 
-- **Footer** shows the active provider and follows `/model` switches. It turns yellow at 70% and red at 90%.
+- **Footer** shows the active provider and follows `/model` switches. Percentages are green, turning yellow at 70% and red at 90%. Colours follow your pi theme.
 - **`/plan-limits`** lists every provider you are logged in to, with plan name, all windows and absolute reset times. `/plan-limits refresh` skips the cache.
 
 It asks each provider's own usage endpoint, so the numbers are account-wide. Usage from the vendor's app, CLI or another machine counts too.
@@ -16,7 +16,7 @@ It asks each provider's own usage endpoint, so the numbers are account-wide. Usa
 ```bash
 pi install npm:pi-plan-limits
 # or
-pi install git:github.com/bishalr0y/pi-plan-limits@v0.1.0
+pi install git:github.com/bishalr0y/pi-plan-limits@v0.1.1
 ```
 
 ## Providers

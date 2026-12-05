@@ -1,6 +1,6 @@
 {
   "name": "pi-plan-limits",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Show AI subscription plan usage and reset times (Claude, Codex, Cursor, ...) in the pi footer and via /plan-limits.",
   "type": "module",
   "license": "MIT",

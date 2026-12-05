@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SnapshotCache } from "../src/core/cache.ts";
-import { formatReport, formatResetShort, formatStatus, levelFor } from "../src/core/format.ts";
+import { bar, formatReport, formatResetShort, formatStatus, levelFor } from "../src/core/format.ts";
 import { loadAdapters } from "../src/adapters/index.ts";
 import { adapterForProvider, enabledAdapters } from "../src/core/registry.ts";
 import { HttpError, type AdapterEnv, type PlanLimitsAdapter, type PlanSnapshot } from "../src/core/types.ts";
@@ -35,14 +35,29 @@ test("formatStatus matches the footer layout", () => {
     ],
     fetchedAt: now,
   };
-  assert.equal(formatStatus(s, { now }), "5h 34% ↻2h10m · 7d 61% ↻Thu");
-  assert.equal(formatStatus(s, { now, stale: true }), "5h 34% ↻2h10m · 7d 61% ↻Thu (stale)");
+  assert.equal(formatStatus(s, { now }), "5h ━━─── 34% ↻2h10m · 7d ━━━── 61% ↻Thu");
+  assert.equal(formatStatus(s, { now, bars: false, name: "Claude" }), "Claude 5h 34% ↻2h10m · 7d 61% ↻Thu");
+  assert.equal(formatStatus(s, { now, bars: false, stale: true }), "5h 34% ↻2h10m · 7d 61% ↻Thu (stale)");
+});
+
+test("bars: rounded fill, at least one cell for non-zero use", () => {
+  assert.equal(bar(0, 5), "─────");
+  assert.equal(bar(1, 5), "━────");
+  assert.equal(bar(50, 4), "━━──");
+  assert.equal(bar(100, 5), "━━━━━");
+});
+
+test("paint receives semantic tones", () => {
+  const now = new Date(0);
+  const s: PlanSnapshot = { windows: [{ label: "5h", usedPct: 95 }], fetchedAt: now };
+  const tagged = formatStatus(s, { now, bars: false, name: "C", paint: (t, x) => `<${t}>${x}` });
+  assert.equal(tagged, "<accent>C <muted>5h <critical>95%");
 });
 
 test("a window past its reset shows 0% and no countdown", () => {
   const now = new Date(1_000_000);
   const s: PlanSnapshot = { windows: [{ label: "5h", usedPct: 80, resetsAt: new Date(1000) }], fetchedAt: now };
-  assert.equal(formatStatus(s, { now }), "5h 0%");
+  assert.equal(formatStatus(s, { now, bars: false }), "5h 0%");
 });
 
 test("reset formatting and thresholds", () => {
