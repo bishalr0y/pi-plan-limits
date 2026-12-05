@@ -1,12 +1,12 @@
 # pi-plan-limits
 
+[![npm](https://img.shields.io/npm/v/pi-plan-limits?color=c6a0f6&label=npm)](https://www.npmjs.com/package/pi-plan-limits)
+[![CI](https://github.com/bishalr0y/pi-plan-limits/actions/workflows/ci.yml/badge.svg)](https://github.com/bishalr0y/pi-plan-limits/actions/workflows/ci.yml)
+[![license](https://img.shields.io/npm/l/pi-plan-limits?color=8aadf4)](LICENSE)
+
 A [pi](https://pi.dev) extension that shows how much of each AI subscription plan you have used and when each limit resets.
 
-```
-Claude 5h ━━─── 34% ↻2h10m · 7d ━━━── 61% ↻Sat
-```
-
-![/plan-limits report and footer in pi](https://raw.githubusercontent.com/bishalr0y/pi-plan-limits/main/assets/screenshot.png)
+![pi-plan-limits: /plan-limits report, footer and limit warning in pi](https://raw.githubusercontent.com/bishalr0y/pi-plan-limits/main/assets/hero.png)
 
 - **Footer** shows the active provider and follows `/model` switches. Percentages are green, turning yellow at 70% and red at 90%. Colours follow your pi theme.
 - **Warnings**: a one-time notice when a window reaches 90%, and another if it reaches 100%, with the time until it resets.
@@ -16,10 +16,16 @@ It asks each provider's own usage endpoint, so the numbers are account-wide. Usa
 
 ## Install
 
+From [npm](https://www.npmjs.com/package/pi-plan-limits):
+
 ```bash
 pi install npm:pi-plan-limits
-# or
-pi install git:github.com/bishalr0y/pi-plan-limits@v0.1.2
+```
+
+Or from GitHub:
+
+```bash
+pi install git:github.com/bishalr0y/pi-plan-limits
 ```
 
 ## Providers

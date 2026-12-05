@@ -27,7 +27,7 @@
     "extensions": [
       "./src/index.ts"
     ],
-    "image": "https://raw.githubusercontent.com/bishalr0y/pi-plan-limits/main/assets/screenshot.png"
+    "image": "https://raw.githubusercontent.com/bishalr0y/pi-plan-limits/main/assets/hero.png"
   },
   "scripts": {
     "test": "node --test --test-reporter=spec 'test/**/*.test.ts'",
@@ -48,5 +48,6 @@
   },
   "engines": {
     "node": ">=22.18"
-  }
+  },
+  "homepage": "https://github.com/bishalr0y/pi-plan-limits#readme"
 }
