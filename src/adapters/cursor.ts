@@ -90,16 +90,32 @@ async function readStateDbToken(): Promise<string | undefined> {
   return out?.trim() || undefined;
 }
 
-/** All credential candidates, in priority order. Lazy so we stop at the first that works. */
+/**
+ * All credential candidates, in priority order. Lazy so we stop at the first that works.
+ * An explicit CURSOR_API_KEY wins. Then the logins that already hold an access
+ * token (no extra request), then pi's `cursor` key, which needs an exchange and
+ * may not be a user API key at all.
+ */
 async function* candidates(env: AdapterEnv): AsyncGenerator<Cred> {
   const envKey = realKey(process.env.CURSOR_API_KEY);
   if (envKey) yield { kind: "apiKey", value: envKey, source: "CURSOR_API_KEY" };
-  const piKey = realKey(await env.getPiApiKey(PI_PROVIDER).catch(() => undefined));
-  if (piKey && piKey !== envKey) yield { kind: "apiKey", value: piKey, source: "pi auth (cursor)" };
   const agent = await keychainPassword("cursor-access-token", "cursor-user");
   if (agent && !tokenExpired(agent)) yield { kind: "accessToken", value: agent, source: "cursor-agent login" };
   const app = await readStateDbToken();
   if (app && !tokenExpired(app)) yield { kind: "accessToken", value: app, source: "Cursor app" };
+  const piKey = realKey(await env.getPiApiKey(PI_PROVIDER).catch(() => undefined));
+  if (piKey && piKey !== envKey) yield { kind: "apiKey", value: piKey, source: "pi auth (cursor)" };
+}
+
+/** Try the source that worked last time first, so a failing earlier source costs no request. */
+let lastGoodSource: string | undefined;
+
+async function orderedCandidates(env: AdapterEnv): Promise<Cred[]> {
+  const all: Cred[] = [];
+  for await (const c of candidates(env)) all.push(c);
+  const i = all.findIndex((c) => c.source === lastGoodSource);
+  if (i > 0) all.unshift(...all.splice(i, 1));
+  return all;
 }
 
 // Access tokens minted from an API key, cached in memory only.
@@ -149,14 +165,15 @@ export const cursorAdapter: PlanLimitsAdapter = {
 
   async fetch(signal, env) {
     let lastErr: unknown;
-    for await (const cred of candidates(env)) {
+    for (const cred of await orderedCandidates(env)) {
       try {
         const token = await accessTokenFor(cred, signal);
         const [usage, planInfo] = await Promise.all([
           rpc("GetCurrentPeriodUsage", token, signal),
           rpc("GetPlanInfo", token, signal).catch(() => undefined),
         ]);
-        return parseUsage(usage, planInfo);
+        lastGoodSource = cred.source;
+        return { ...parseUsage(usage, planInfo), source: cred.source };
       } catch (err) {
         if (signal.aborted) throw err;
         lastErr = err;
