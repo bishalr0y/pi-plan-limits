@@ -7,6 +7,7 @@ import {
   formatReport,
   formatStatus,
   hiddenHint,
+  limitAlerts,
   parseReportArgs,
   visibleEntries,
   type Paint,
@@ -108,6 +109,21 @@ export default async function planLimits(pi: ExtensionAPI) {
     if (!adapter) return render(ctx);
     await cache.refresh(adapter, env, { idle: opts.idle });
     render(ctx);
+    alert(ctx, adapter);
+  }
+
+  /** Windows already announced near their limit, per reset period (this pi process). */
+  const alerted = new Set<string>();
+
+  /** One notification per window when it reaches 90%, and again if it hits 100%. */
+  function alert(ctx: ExtensionContext, adapter: PlanLimitsAdapter) {
+    if (!ctx.hasUI) return;
+    const snap = cache.get(adapter.id).snapshot;
+    if (!snap) return;
+    for (const a of limitAlerts(adapter.displayName, snap, alerted)) {
+      alerted.add(a.key);
+      ctx.ui.notify(a.message, a.level === "critical" ? "error" : "warning");
+    }
   }
 
   /** Free data: assistant messages that carry provider usage (e.g. pi-claude-cli diagnostics). */
@@ -119,6 +135,7 @@ export default async function planLimits(pi: ExtensionAPI) {
     const snap = adapter?.fromAssistantMessage?.(message);
     if (!adapter || !snap) return false;
     cache.put(adapter.id, snap);
+    if (ctxRef) alert(ctxRef, adapter);
     return true;
   }
 

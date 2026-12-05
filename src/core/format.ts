@@ -185,3 +185,31 @@ export function formatReport(entries: ReportEntry[], now: Date = new Date(), pai
   }
   return blocks.join("\n\n");
 }
+
+export interface LimitAlert {
+  /** Stable per window and reset period, so each crossing warns once. */
+  key: string;
+  message: string;
+  level: "warning" | "critical";
+}
+
+/**
+ * Footer windows at or above the critical threshold that have not been
+ * announced yet in their current reset period. Pure: the caller keeps `seen`.
+ */
+export function limitAlerts(name: string, snap: PlanSnapshot, seen: ReadonlySet<string>, now: Date = new Date()): LimitAlert[] {
+  const alerts: LimitAlert[] = [];
+  for (const w of snap.windows) {
+    if (w.detail) continue;
+    const pct = effectivePct(w, now);
+    if (pct < CRITICAL_PCT) continue;
+    // One alert at 90% and one more at 100%, per window and reset period.
+    const stage = pct >= 100 ? "full" : "high";
+    const key = `${name}:${w.label}:${w.resetsAt?.getTime() ?? "none"}:${stage}`;
+    if (seen.has(key)) continue;
+    const reset = w.resetsAt && w.resetsAt > now ? ` · resets in ${formatDuration(w.resetsAt.getTime() - now.getTime())}` : "";
+    const used = pct >= 100 ? "limit reached" : `${fmtPct(pct)} used`;
+    alerts.push({ key, level: stage === "full" ? "critical" : "warning", message: `${name} ${w.label}: ${used}${reset}` });
+  }
+  return alerts;
+}

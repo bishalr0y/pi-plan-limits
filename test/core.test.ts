@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isIdle, SnapshotCache } from "../src/core/cache.ts";
-import { bar, formatReport, formatResetShort, formatStatus, hiddenHint, levelFor, parseReportArgs, visibleEntries } from "../src/core/format.ts";
+import { bar, formatReport, formatResetShort, formatStatus, hiddenHint, levelFor, limitAlerts, parseReportArgs, visibleEntries } from "../src/core/format.ts";
 import { loadAdapters } from "../src/adapters/index.ts";
 import { adapterForProvider, enabledAdapters } from "../src/core/registry.ts";
 import { HttpError, type AdapterEnv, type PlanLimitsAdapter, type PlanSnapshot } from "../src/core/types.ts";
@@ -195,4 +195,30 @@ test("report hides providers without login unless all or active", () => {
   assert.equal(hiddenHint(0), undefined);
   assert.equal(hiddenHint(1), "1 provider not logged in · /plan-limits all to show");
   assert.equal(hiddenHint(2), "2 providers not logged in · /plan-limits all to show");
+});
+
+test("limit alerts: once at 90%, once more at 100%, per reset period", () => {
+  const now = new Date(0);
+  const reset = new Date(3_600_000);
+  const at = (pct: number, resetsAt = reset): PlanSnapshot => ({
+    windows: [{ label: "5h", usedPct: pct, resetsAt }, { label: "x", usedPct: 99, detail: true }],
+    fetchedAt: now,
+  });
+  const seen = new Set<string>();
+  const take = (pct: number, resetsAt?: Date) => {
+    const a = limitAlerts("Claude", at(pct, resetsAt), seen, now);
+    for (const x of a) seen.add(x.key);
+    return a;
+  };
+  assert.deepEqual(take(50), []);
+  const high = take(92);
+  assert.equal(high.length, 1);
+  assert.equal(high[0]!.level, "warning");
+  assert.equal(high[0]!.message, "Claude 5h: 92% used · resets in 1h");
+  assert.deepEqual(take(95), []); // same period, already warned
+  const full = take(100);
+  assert.equal(full[0]!.level, "critical");
+  assert.equal(full[0]!.message, "Claude 5h: limit reached · resets in 1h");
+  assert.deepEqual(take(100), []);
+  assert.equal(take(91, new Date(7_200_000)).length, 1); // new reset period warns again
 });
