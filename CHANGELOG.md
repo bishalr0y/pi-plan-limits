@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.0] - 2026-12-06
+
+### Added
+
+- `/usage [today|7d|30d|90d]`: tokens, estimated API cost, cache hit rate and calls from pi session files, with a chart by hour, day or week and a breakdown by model.
+- Footer shows today's tokens and estimated cost next to the plan limits.
+
+### Fixed
+
+- No more crash when a background refresh finishes after pi has reloaded or shut down the session.
+
 ## [0.1.4] - 2026-12-05
 
 ### Changed
