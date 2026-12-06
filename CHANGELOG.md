@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- README intro mentions token usage, and the Token usage section shows an image of `/usage` instead of a text sample. No code changes.
+
 ## [0.2.0] - 2026-12-06
 
 ### Added

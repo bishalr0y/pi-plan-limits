@@ -4,7 +4,7 @@
 [![CI](https://github.com/bishalr0y/pi-plan-limits/actions/workflows/ci.yml/badge.svg)](https://github.com/bishalr0y/pi-plan-limits/actions/workflows/ci.yml)
 [![license](https://img.shields.io/npm/l/pi-plan-limits?color=8aadf4)](LICENSE)
 
-A [pi](https://pi.dev) extension that shows how much of each AI subscription plan you have used and when each limit resets.
+A [pi](https://pi.dev) extension that shows how much of each AI subscription plan you have used, when each limit resets, and how many tokens you spend across pi sessions.
 
 ![pi-plan-limits: /plan-limits report, footer and limit warning in pi](https://raw.githubusercontent.com/bishalr0y/pi-plan-limits/main/assets/hero.png)
 
@@ -19,19 +19,7 @@ It asks each provider's own usage endpoint, so the numbers are account-wide. Usa
 - **Footer** also shows today's tokens and estimated cost across all pi sessions: `today 1.24M tok · $9.80`. It updates after each reply and picks up other pi windows within a minute.
 - **`/usage`** shows tokens, estimated cost, cache hit rate and number of calls for `today`, `7d` (default), `30d` or `90d`, with a chart by hour, day or week and a breakdown by model.
 
-```text
-last 7 days · Nov 30 – Dec 6
-
-7M tokens   ≈ $5.11 API cost   97% cache hits   87 calls
-in 178 · out 93.8k · cache read 6.67M · cache write 237k
-
-By day
-  Sat 5   ━━━━━━━━━━━━━━━━━━━━  5.36M  $3.29
-  Sun 6   ━━━━━━──────────────  1.65M  $1.82  today
-
-By model
-  claude-opus-5-5  pi-claude-cli  7M  $5.11  ━━━━━━━━━━ 100%
-```
+![pi-plan-limits: /usage report, 30-day chart and today's total in the footer](https://raw.githubusercontent.com/bishalr0y/pi-plan-limits/main/assets/usage-hero.png)
 
 These numbers come from pi's session files (`~/.pi/agent/sessions`, `PI_CODING_AGENT_SESSION_DIR` or your `sessionDir` setting). Nothing is sent anywhere. Only pi sessions count: usage in the Claude, Codex or Cursor apps does not appear. Costs are the API prices pi recorded for each reply, not your subscription bill. Models pi has no price for show `—`. Sessions you have deleted no longer count.
 

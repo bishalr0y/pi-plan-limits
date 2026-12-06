@@ -1,0 +1,222 @@
+<!doctype html>
+<!--
+  Source for assets/usage-hero.png (0.2.0 announcement, 1600x900). Same look as hero.html.
+  Numbers are demo data; they add up (days → total, models → total, footer = today).
+  Regenerate with a Chromium browser (Chrome, Helium, ...):
+    "/Applications/Helium.app/Contents/MacOS/Helium" --headless --hide-scrollbars \
+      --force-device-scale-factor=2 --window-size=1600,900 \
+      --screenshot=assets/usage-hero.png assets/usage-hero.html
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --base: #24273a; --mantle: #1e2030; --crust: #181926;
+    --text: #cad3f5; --subtext: #a5adcb; --overlay: #8087a2; --surface: #494d64;
+    --lavender: #b7bdf8; --mauve: #c6a0f6;
+    /* /usage colours: the generic ANSI hues the extension uses, tuned for this dark glass. */
+    --cyan: #5fd4e8; --green: #6fe0a0; --blue: #6ea8ff; --magenta: #d58cf0;
+    --yellow: #f2d479; --red: #ff7a90;
+    --mono: "Berkeley Mono", "MonoLisa", "JetBrains Mono", ui-monospace, Menlo, monospace;
+    --sans: -apple-system, "SF Pro Display", "Inter", "Helvetica Neue", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1600px; height: 900px; overflow: hidden; }
+  body {
+    background: radial-gradient(120% 90% at 0% 0%, #2a2350 0%, transparent 55%),
+                radial-gradient(90% 80% at 100% 100%, #10304a 0%, transparent 60%),
+                linear-gradient(160deg, #141526 0%, #0d0e1a 100%);
+    font-family: var(--sans); color: var(--text);
+    position: relative;
+  }
+  .blob { position: absolute; border-radius: 50%; filter: blur(70px); }
+  .b1 { width: 560px; height: 560px; left: 700px; top: 10px;  background: var(--magenta); opacity: .30; }
+  .b2 { width: 520px; height: 520px; left: 1050px; top: 320px; background: var(--blue); opacity: .34; }
+  .b3 { width: 420px; height: 420px; left: 740px; top: 500px; background: var(--cyan); opacity: .20; }
+  .b5 { width: 260px; height: 260px; left: 1270px; top: 40px; background: var(--green); opacity: .14; }
+  .b4 { width: 300px; height: 300px; left: -80px; top: 620px; background: var(--magenta); opacity: .16; }
+  .grid {
+    position: absolute; inset: 0;
+    background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(70% 70% at 60% 50%, #000 30%, transparent 80%);
+  }
+
+  /* Left column */
+  .copy { position: absolute; left: 110px; top: 340px; width: 420px; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 10px;
+    font: 600 15px/1 var(--mono); letter-spacing: .04em; color: var(--lavender);
+    padding: 9px 14px; border-radius: 999px;
+    background: rgba(183,189,248,.08); border: 1px solid rgba(183,189,248,.22);
+  }
+  .eyebrow i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px var(--green); }
+  .eyebrow .new { color: var(--green); }
+  h1 {
+    margin-top: 26px; font: 700 92px/1 var(--mono); letter-spacing: -.04em;
+    background: linear-gradient(100deg, #fff 0%, var(--lavender) 40%, var(--mauve) 75%, var(--cyan) 110%);
+    -webkit-background-clip: text; color: transparent;
+  }
+  .tag { margin-top: 22px; font: 400 24px/1.4 var(--sans); color: var(--subtext); }
+  .tag b { color: var(--text); font-weight: 600; }
+  .tag code { font: 600 22px/1 var(--mono); color: var(--cyan); }
+  .chips { margin-top: 34px; display: flex; gap: 12px; }
+  .chip {
+    font: 600 17px/1 var(--sans); padding: 12px 18px; border-radius: 14px;
+    background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12);
+    display: inline-flex; align-items: center; gap: 10px; color: var(--text);
+  }
+  .chip i { width: 10px; height: 10px; border-radius: 3px; }
+  .install {
+    margin-top: 40px; display: inline-flex; align-items: center; gap: 14px;
+    font: 500 19px/1 var(--mono); color: var(--text);
+    padding: 18px 22px; border-radius: 16px;
+    background: rgba(24,25,38,.65); border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 20px 50px -20px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.06);
+  }
+  .install span { color: var(--mauve); }
+
+  /* 3D stage */
+  .stage { position: absolute; left: 620px; top: 118px; width: 800px; height: 700px; perspective: 1900px; }
+  .tilt { position: absolute; inset: 0; transform-style: preserve-3d; transform: rotateY(-14deg) rotateX(6deg) rotateZ(1deg); }
+
+  .glass {
+    position: absolute; border-radius: 22px; overflow: hidden;
+    background: linear-gradient(145deg, rgba(36,39,58,.62), rgba(24,25,38,.55));
+    backdrop-filter: blur(22px) saturate(140%);
+    border: 1px solid rgba(255,255,255,.16);
+    box-shadow:
+      0 60px 120px -30px rgba(0,0,0,.75),
+      0 30px 60px -30px rgba(213,140,240,.35),
+      inset 0 1px 0 rgba(255,255,255,.14);
+  }
+  .glass::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(115deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,.02) 28%, transparent 45%);
+  }
+
+  .window { left: 0; top: 0; width: 790px; height: 566px; transform: translateZ(0); }
+  .bar { height: 46px; display: flex; align-items: center; gap: 9px; padding: 0 18px;
+         border-bottom: 1px solid rgba(255,255,255,.07); background: rgba(255,255,255,.025); }
+  .dot { width: 13px; height: 13px; border-radius: 50%; }
+  .title { margin-left: auto; margin-right: auto; transform: translateX(-30px);
+           font: 500 14px/1 var(--mono); color: var(--overlay); }
+
+  .term { padding: 22px 30px; font: 400 15.5px/1.5 var(--mono); color: var(--text); white-space: pre; }
+  .dim { color: var(--overlay); } .muted { color: var(--subtext); } .accent { color: #8aadf4; }
+  .b { font-weight: 700; } .prompt { color: var(--mauve); }
+  .h { color: var(--yellow); font-weight: 700; }
+  .tok { color: var(--cyan); font-weight: 700; } .usd { color: var(--green); font-weight: 700; }
+  .hit { color: var(--blue); font-weight: 700; } .calls { color: var(--magenta); font-weight: 700; }
+  .in { color: var(--blue); } .out { color: var(--magenta); } .cr { color: var(--cyan); } .cw { color: var(--yellow); }
+  .s0 { color: var(--cyan); } .s1 { color: var(--magenta); } .s2 { color: var(--yellow); }
+  .rowtok { color: var(--cyan); } .rowusd { color: var(--green); }
+
+  .barv { display: inline-block; width: 190px; height: 5px; border-radius: 3px; vertical-align: middle;
+          background: rgba(128,135,162,.25); position: relative; margin: 0 2px 3px; }
+  .barv.share { width: 100px; }
+  .barv i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
+  .heat1 { background: var(--blue); } .heat2 { background: var(--cyan); }
+  .heat3 { background: var(--magenta); } .heat4 { background: var(--red); }
+
+  /* Floating 30-day card, furthest forward */
+  .spark { left: 505px; top: -38px; width: 310px; height: 128px; transform: translateZ(150px);
+           padding: 18px 20px 16px; }
+  .spark .label { display: flex; justify-content: space-between; align-items: baseline;
+                  font: 600 12px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--overlay); }
+  .spark .label b { font: 700 15px/1 var(--mono); letter-spacing: 0; text-transform: none; color: var(--cyan); }
+  .spark .label b span { color: var(--green); }
+  .cols { margin-top: 14px; height: 52px; display: flex; align-items: flex-end; gap: 3px; }
+  .cols i { flex: 1; border-radius: 2px 2px 1px 1px; min-height: 3px; }
+  .cols i.z { background: rgba(128,135,162,.3); }
+  .axis { margin-top: 6px; display: flex; justify-content: space-between; font: 500 11px/1 var(--mono); color: var(--overlay); }
+
+  /* Footer card, closer to the viewer */
+  .footer { left: 30px; top: 596px; width: 740px; height: 76px; transform: translateZ(90px);
+            display: flex; align-items: center; padding: 0 26px; gap: 11px;
+            font: 500 17px/1 var(--mono); }
+  .footer .label { font: 600 12px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase;
+                   color: var(--overlay); margin-right: 6px; }
+  .mini { display: inline-block; width: 44px; height: 4px; border-radius: 2px; background: rgba(128,135,162,.3);
+          position: relative; vertical-align: middle; margin-bottom: 3px; }
+  .mini i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; }
+  .ok { color: #a6da95; font-weight: 700; }
+  .today { display: inline-flex; align-items: center; gap: 9px; padding: 9px 13px; margin-left: 2px; border-radius: 12px;
+           background: rgba(95,212,232,.08); border: 1px solid rgba(95,212,232,.28);
+           }
+  .pill { font: 700 10px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: #10141f;
+          background: var(--green); padding: 4px 6px; border-radius: 6px; }
+
+  .credit { position: absolute; left: 96px; bottom: 54px; font: 500 15px/1 var(--mono); color: var(--overlay); }
+  .credit b { color: var(--subtext); font-weight: 600; }
+</style>
+</head>
+<body>
+  <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div><div class="blob b5"></div>
+  <div class="grid"></div>
+
+  <div class="copy">
+    <div class="eyebrow"><i></i>pi-plan-limits <span class="new">v0.2.0</span></div>
+    <h1>/usage</h1>
+    <p class="tag">Your token usage, inside pi.</p>
+  </div>
+
+  <div class="stage"><div class="tilt">
+    <div class="glass window">
+      <div class="bar">
+        <span class="dot" style="background:#ed8796"></span>
+        <span class="dot" style="background:#eed49f"></span>
+        <span class="dot" style="background:#a6da95"></span>
+        <span class="title">pi — ~/code/app</span>
+      </div>
+<div class="term"><span class="prompt">›</span> /usage
+
+<span class="accent">◆</span> <span class="b">Usage</span>  <span class="accent">last 7 days</span> <span class="dim">· Nov 30 – Dec 6</span>
+
+<span class="tok">18.4M</span> <span class="muted">tokens</span>   <span class="usd">≈ $42.70</span> <span class="muted">API cost</span>   <span class="hit">90%</span> <span class="muted">cache hits</span>   <span class="calls">1,284</span> <span class="muted">calls</span>
+<span class="dim">in</span> <span class="in">400k</span> <span class="dim">·</span> <span class="dim">out</span> <span class="out">1.1M</span> <span class="dim">·</span> <span class="dim">cache read</span> <span class="cr">15.6M</span> <span class="dim">·</span> <span class="dim">cache write</span> <span class="cw">1.3M</span>
+
+<span class="h">By day</span>
+  <span class="muted">Mon 30</span>  <span class="barv"><i class="heat2" style="width:38%"></i></span>  <span class="rowtok">1.6M</span>  <span class="rowusd">$3.90</span>
+  <span class="muted">Tue 1 </span>  <span class="barv"><i class="heat3" style="width:57%"></i></span>  <span class="rowtok">2.4M</span>  <span class="rowusd">$5.70</span>
+  <span class="muted">Wed 2 </span>  <span class="barv"><i class="heat3" style="width:74%"></i></span>  <span class="rowtok">3.1M</span>  <span class="rowusd">$7.20</span>
+  <span class="muted">Thu 3 </span>  <span class="barv"><i class="heat2" style="width:45%"></i></span>  <span class="rowtok">1.9M</span>  <span class="rowusd">$4.40</span>
+  <span class="muted">Fri 4 </span>  <span class="barv"><i class="heat4" style="width:100%"></i></span>  <span class="rowtok">4.2M</span>  <span class="rowusd">$9.80</span>
+  <span class="muted">Sat 5 </span>  <span class="barv"><i class="heat3" style="width:57%"></i></span>  <span class="rowtok">2.4M</span>  <span class="rowusd">$5.60</span>
+  <span class="accent">Sun 6 </span>  <span class="barv"><i class="heat3" style="width:67%"></i></span>  <span class="rowtok">2.8M</span>  <span class="rowusd">$6.10</span>  <span class="dim">today</span>
+
+<span class="h">By model</span>
+  <span class="s0">claude-opus-5-5</span>  <span class="dim">anthropic   </span>  <span class="rowtok">11.2M</span>  <span class="rowusd">$31.40</span>  <span class="barv share"><i style="width:61%;background:var(--cyan)"></i></span> <span class="s0"> 61%</span>
+  <span class="s1">gpt-5.5-codex  </span>  <span class="dim">openai-codex</span>  <span class="rowtok"> 5.0M</span>  <span class="rowusd">$11.30</span>  <span class="barv share"><i style="width:27%;background:var(--magenta)"></i></span> <span class="s1"> 27%</span>
+  <span class="s2">composer-2.5   </span>  <span class="dim">cursor      </span>  <span class="rowtok"> 2.2M</span>  <span class="rowusd">     —</span>  <span class="barv share"><i style="width:12%;background:var(--yellow)"></i></span> <span class="s2"> 12%</span></div>
+    </div>
+
+    <div class="glass spark">
+      <div class="label">Last 30 days <b>62.3M <span>· $144.60</span></b></div>
+      <div class="cols" id="cols"></div>
+      <div class="axis"><span>Nov 7</span><span>today</span></div>
+    </div>
+
+    <div class="glass footer">
+      <span class="label">footer</span>
+      <span class="accent">Claude</span>
+      <span class="muted">5h</span> <span class="mini"><i style="width:42%;background:#a6da95"></i></span> <span class="ok">42%</span> <span class="dim">↻2h18m</span>
+      <span class="today"><span class="pill">new</span><span class="dim">today</span> <span class="tok">2.8M</span> <span class="dim">tok ·</span> <span class="usd">$6.10</span></span>
+    </div>
+  </div></div>
+
+
+  <script>
+    // 30 daily values (millions of tokens); the last 7 match the By day rows.
+    const days = [1.2, 0.8, 2.6, 3.4, 1.9, 0, 0.6, 2.2, 3.8, 2.9, 1.4, 0, 1.1, 2.4, 3.6, 4.6, 2.0, 0.9, 0, 1.7,
+                  2.5, 3.0, 1.3, 1.6, 2.4, 3.1, 1.9, 4.2, 2.4, 2.8];
+    const max = Math.max(...days);
+    const heat = (v) => (v / max > .75 ? "heat4" : v / max > .5 ? "heat3" : v / max > .25 ? "heat2" : "heat1");
+    document.getElementById("cols").innerHTML = days
+      .map((v) => (v ? `<i class="${heat(v)}" style="height:${Math.max(8, (v / max) * 100)}%"></i>` : `<i class="z"></i>`))
+      .join("");
+  </script>
+</body>
+</html>
