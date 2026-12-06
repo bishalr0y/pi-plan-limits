@@ -1,7 +1,7 @@
 {
   "name": "pi-plan-limits",
   "version": "0.1.4",
-  "description": "Show AI subscription plan usage and reset times (Claude, Codex, Cursor, ...) in the pi footer and via /plan-limits.",
+  "description": "Show AI subscription plan usage and reset times (Claude, Codex, Cursor, ...) and token usage from pi sessions, in the pi footer and via /plan-limits and /usage.",
   "type": "module",
   "license": "MIT",
   "author": "Bishal Roy",
@@ -16,6 +16,7 @@
     "codex",
     "cursor",
     "usage",
+    "tokens",
     "rate-limit"
   ],
   "files": [

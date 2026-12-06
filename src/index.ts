@@ -1,5 +1,7 @@
 // pi glue. The only file that touches pi APIs; src/core and src/adapters stay pi-free.
-import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { getAgentDir, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 import { Box, Text } from "@earendil-works/pi-tui";
 import { loadAdapters } from "./adapters/index.ts";
 import { isIdle, SnapshotCache } from "./core/cache.ts";
@@ -10,20 +12,58 @@ import {
   limitAlerts,
   parseReportArgs,
   visibleEntries,
-  type Paint,
   type ReportEntry,
   type Tone,
 } from "./core/format.ts";
 import { adapterForProvider, enabledAdapters } from "./core/registry.ts";
 import type { AdapterEnv, PlanLimitsAdapter } from "./core/types.ts";
+import { buildReport, parseRange, RANGES, todayTotals, type UsageReport } from "./usage/aggregate.ts";
+import { formatTodayStatus, formatUsageReport, type Paint as UsagePaint, type UsageTone } from "./usage/format.ts";
+import { recordFromMessage } from "./usage/records.ts";
+import { UsageScanner } from "./usage/scanner.ts";
 
 const STATUS_KEY = "plan-limits";
 const REPORT_ENTRY = "plan-limits-report";
+/** Sorts after STATUS_KEY, so today's usage sits right of the plan limits in the footer. */
+const USAGE_STATUS_KEY = "plan-usage";
+const USAGE_ENTRY = "plan-usage-report";
 /** Footer re-render (countdowns) and TTL-gated refresh of the active provider. */
 const TICK_MS = 60_000;
 
-/** Map formatter tones to pi theme tokens, so colours follow the user's theme. */
-function paintWith(theme: Theme): Paint {
+/** Standard ANSI colours (SGR 31–36, 91–96): the same hues in any terminal theme. */
+const ANSI = { red: 31, green: 32, yellow: 33, blue: 34, magenta: 35, cyan: 36, brightBlue: 94, brightMagenta: 95 } as const;
+const ansi = (code: number, text: string) => `\x1b[${code}m${text}\x1b[39m`;
+
+/** Fixed colours for usage tones; generic on purpose, not tied to the pi theme. */
+const USAGE_COLORS: Record<Exclude<UsageTone, Tone | "heading">, number> = {
+  tokens: ANSI.cyan,
+  cost: ANSI.green,
+  cache: ANSI.blue,
+  calls: ANSI.magenta,
+  input: ANSI.blue,
+  output: ANSI.magenta,
+  cacheRead: ANSI.cyan,
+  cacheWrite: ANSI.yellow,
+  // Heat, cool → hot.
+  heat1: ANSI.blue,
+  heat2: ANSI.cyan,
+  heat3: ANSI.magenta,
+  heat4: ANSI.red,
+  series0: ANSI.cyan,
+  series1: ANSI.magenta,
+  series2: ANSI.yellow,
+  series3: ANSI.green,
+  series4: ANSI.blue,
+  series5: ANSI.red,
+  series6: ANSI.brightBlue,
+  series7: ANSI.brightMagenta,
+};
+
+/**
+ * Plan-limits tones and greys follow the pi theme; usage tones use the
+ * fixed ANSI colours above.
+ */
+function paintWith(theme: Theme): UsagePaint {
   const fg: Record<Exclude<Tone, "title" | "strong">, Parameters<Theme["fg"]>[0]> = {
     ok: "success",
     warning: "warning",
@@ -32,12 +72,14 @@ function paintWith(theme: Theme): Paint {
     muted: "muted",
     accent: "accent",
   };
+  const bold = new Set<UsageTone>(["ok", "warning", "critical", "tokens", "cost", "cache", "calls"]);
   return (tone, text) => {
     if (tone === "title") return theme.bold(theme.fg("accent", text));
     if (tone === "strong") return theme.bold(theme.fg("text", text));
-    const colored = theme.fg(fg[tone], text);
-    // Percentages carry the signal: make them bold so they stand out.
-    return tone === "ok" || tone === "warning" || tone === "critical" ? theme.bold(colored) : colored;
+    if (tone === "heading") return theme.bold(ansi(ANSI.yellow, text));
+    const colored = tone in fg ? theme.fg(fg[tone as keyof typeof fg], text) : ansi(USAGE_COLORS[tone as keyof typeof USAGE_COLORS], text);
+    // Percentages and headline numbers carry the signal: bold so they stand out.
+    return bold.has(tone) ? theme.bold(colored) : colored;
   };
 }
 
@@ -81,6 +123,13 @@ export default async function planLimits(pi: ExtensionAPI) {
 
   const activeAdapter = (ctx: ExtensionContext) => adapterForProvider(enabled, ctx.model?.provider);
 
+  const expandHome = (p: string | undefined) => (p?.startsWith("~") ? join(homedir(), p.slice(1)) : p);
+  const usage = new UsageScanner(() => [
+    expandHome(process.env.PI_CODING_AGENT_SESSION_DIR),
+    join(getAgentDir(), "sessions"),
+    // Covers a custom `sessionDir` setting or --session-dir.
+    ctxRef?.sessionManager.getSessionDir(),
+  ].filter((p): p is string => !!p));
 
   function render(ctx: ExtensionContext) {
     try {
@@ -92,18 +141,19 @@ export default async function planLimits(pi: ExtensionAPI) {
 
   function renderUnsafe(ctx: ExtensionContext) {
     if (!ctx.hasUI) return;
+    const paint = paintWith(ctx.ui.theme);
     const adapter = activeAdapter(ctx);
     const state = adapter ? cache.get(adapter.id) : undefined;
-    if (!adapter || !state?.snapshot) {
-      ctx.ui.setStatus(STATUS_KEY, undefined);
-      return;
-    }
-    const text = formatStatus(state.snapshot, {
-      stale: state.stale,
-      paint: paintWith(ctx.ui.theme),
-      name: adapter.displayName,
-    });
-    ctx.ui.setStatus(STATUS_KEY, text || undefined);
+    const limits = adapter && state?.snapshot
+      ? formatStatus(state.snapshot, { stale: state.stale, paint, name: adapter.displayName })
+      : "";
+    ctx.ui.setStatus(STATUS_KEY, limits || undefined);
+    const today = formatTodayStatus(todayTotals(usage.records()), paint);
+    ctx.ui.setStatus(USAGE_STATUS_KEY, today ? (limits ? `${paint("dim", "│")} ${today}` : today) : undefined);
+  }
+
+  function rescanUsage(ctx: ExtensionContext) {
+    void usage.scan().then(() => render(ctx), () => {});
   }
 
   /** Last time the user did something; background polls slow down when idle. */
@@ -174,11 +224,14 @@ export default async function planLimits(pi: ExtensionAPI) {
     }
     render(ctx);
     void refreshActive(ctx);
+    rescanUsage(ctx);
     if (ticker) clearInterval(ticker);
     ticker = setInterval(() => {
       if (!ctxRef) return;
       render(ctxRef);
       void refreshActive(ctxRef, { idle: isIdle(lastActivity) });
+      // Picks up other pi windows and rolls the footer over at midnight.
+      rescanUsage(ctxRef);
     }, TICK_MS);
     ticker.unref?.();
   });
@@ -199,7 +252,9 @@ export default async function planLimits(pi: ExtensionAPI) {
   });
 
   pi.on("message_end", async (event, ctx) => {
-    if (ingestMessage(event.message)) render(ctx);
+    const record = recordFromMessage(event.message, Date.now());
+    if (record) usage.addLive(record);
+    if (ingestMessage(event.message) || record) render(ctx);
   });
 
   pi.on("agent_settled", async (_event, ctx) => {
@@ -228,6 +283,33 @@ export default async function planLimits(pi: ExtensionAPI) {
     const box = new Box(1, 1);
     box.addChild(new Text(`${title}\n\n${body}`, 0, 0));
     return box;
+  });
+
+  pi.registerEntryRenderer(USAGE_ENTRY, (entry, _opts, theme) => {
+    const report = (entry as { data?: { report?: UsageReport } }).data?.report;
+    const title = `${theme.fg("accent", "◆")} ${theme.bold("Usage")}`;
+    const body = report ? formatUsageReport(report, paintWith(theme)) : theme.fg("dim", "No report data.");
+    const box = new Box(1, 1);
+    box.addChild(new Text(`${title}\n\n${body}`, 0, 0));
+    return box;
+  });
+
+  pi.registerCommand("usage", {
+    description: "Tokens and estimated cost from pi sessions: today, 7d (default), 30d or 90d",
+    getArgumentCompletions: (prefix) => {
+      const options = RANGES.filter((o) => o.startsWith(prefix.trim()));
+      return options.length ? options.map((o) => ({ value: o, label: o })) : null;
+    },
+    handler: async (args, ctx) => {
+      ctxRef = ctx;
+      touch();
+      await usage.scan();
+      const report = buildReport(usage.records(), parseRange(args));
+      render(ctx);
+      if (ctx.mode === "tui") pi.appendEntry(USAGE_ENTRY, { report });
+      else if (ctx.hasUI) ctx.ui.notify(formatUsageReport(report), "info");
+      else console.log(formatUsageReport(report));
+    },
   });
 
   pi.registerCommand("plan-limits", {
