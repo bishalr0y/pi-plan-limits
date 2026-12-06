@@ -85,4 +85,4 @@ Parser tests run against recorded responses in `test/fixtures/` with tokens remo
 
 1. Bump `version` in `package.json` and add a `## [x.y.z]` entry to `CHANGELOG.md`.
 2. Commit, then tag and push: `git tag -a vX.Y.Z -m vX.Y.Z && git push origin main vX.Y.Z`.
-3. The `Publish` workflow checks that the tag matches `package.json`, runs the tests and publishes to npm with trusted publishing. Approve the release on npmjs.com if staged publishing is on.
+3. The `Publish` workflow checks that the tag matches `package.json`, runs the tests and publishes to npm with trusted publishing. Approve the release on npmjs.com if staged publishing is on. It then creates the GitHub release, with that version's `CHANGELOG.md` section as the notes.
