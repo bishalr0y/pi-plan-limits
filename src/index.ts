@@ -83,6 +83,14 @@ export default async function planLimits(pi: ExtensionAPI) {
 
 
   function render(ctx: ExtensionContext) {
+    try {
+      renderUnsafe(ctx);
+    } catch {
+      // Async refreshes can finish after a reload or shutdown, when pi has made ctx stale.
+    }
+  }
+
+  function renderUnsafe(ctx: ExtensionContext) {
     if (!ctx.hasUI) return;
     const adapter = activeAdapter(ctx);
     const state = adapter ? cache.get(adapter.id) : undefined;
@@ -109,7 +117,11 @@ export default async function planLimits(pi: ExtensionAPI) {
     if (!adapter) return render(ctx);
     await cache.refresh(adapter, env, { idle: opts.idle });
     render(ctx);
-    alert(ctx, adapter);
+    try {
+      alert(ctx, adapter);
+    } catch {
+      // ctx went stale during the fetch (reload or shutdown).
+    }
   }
 
   /** Windows already announced near their limit, per reset period (this pi process). */
