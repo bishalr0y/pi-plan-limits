@@ -6,6 +6,8 @@ export interface PlanWindow {
   label: string;
   /** 0–100. */
   usedPct: number;
+  /** Optional absolute usage to display instead of the percentage. */
+  quantity?: { used: number; total: number; unit: string };
   resetsAt?: Date;
   /** Shown only in /plan-limits, not in the footer. */
   detail?: boolean;
@@ -30,6 +32,8 @@ export type CredentialCheck = { ok: true; source: string } | { ok: false; reason
 export interface AdapterEnv {
   /** Resolve an API key / OAuth access token pi holds for a pi provider ID. */
   getPiApiKey(piProvider: string): Promise<string | undefined>;
+  /** Read the original GitHub OAuth token without resolving Copilot inference auth. */
+  getPiCopilotOAuth?(): Promise<{ token: string; enterpriseUrl?: string } | undefined>;
 }
 
 export interface PlanLimitsAdapter {
@@ -38,6 +42,8 @@ export interface PlanLimitsAdapter {
   displayName: string;
   /** pi provider IDs this adapter serves. */
   piProviders: string[];
+  /** Show N/A instead of a missing, expired, or stale meter. */
+  showUnavailableMeter?: boolean;
   hasCredentials(env: AdapterEnv): Promise<CredentialCheck>;
   fetch(signal: AbortSignal, env: AdapterEnv): Promise<PlanSnapshot>;
   /**

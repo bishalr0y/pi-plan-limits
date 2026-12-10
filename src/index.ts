@@ -1,7 +1,8 @@
 // pi glue. The only file that touches pi APIs; src/core and src/adapters stay pi-free.
+import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { getAgentDir, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
+import { getAgentDir, readStoredCredential, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 import { Box, Text } from "@earendil-works/pi-tui";
 import { loadAdapters } from "./adapters/index.ts";
 import { isIdle, SnapshotCache } from "./core/cache.ts";
@@ -24,6 +25,7 @@ import { UsageScanner } from "./usage/scanner.ts";
 
 const STATUS_KEY = "plan-limits";
 const REPORT_ENTRY = "plan-limits-report";
+const COPILOT_PROVIDER = "github-copilot";
 /** Sorts after STATUS_KEY, so today's usage sits right of the plan limits in the footer. */
 const USAGE_STATUS_KEY = "plan-usage";
 const USAGE_ENTRY = "plan-usage-report";
@@ -111,6 +113,8 @@ function reviveEntries(entries: ReportEntry[]): ReportEntry[] {
 export default async function planLimits(pi: ExtensionAPI) {
   const all = await loadAdapters();
   const cache = new SnapshotCache();
+  const alerted = new Set<string>();
+  let copilotState: { fingerprint?: string; cache: SnapshotCache; alerted: Set<string> } | undefined;
   let enabled: PlanLimitsAdapter[] = [];
   let ctxRef: ExtensionContext | undefined;
   let ticker: ReturnType<typeof setInterval> | undefined;
@@ -120,6 +124,26 @@ export default async function planLimits(pi: ExtensionAPI) {
       return ctxRef?.modelRegistry.getApiKeyForProvider(provider);
     },
   };
+
+  function readCopilotLogin() {
+    const credential = readStoredCredential(COPILOT_PROVIDER);
+    if (credential?.type !== "oauth" || typeof credential.refresh !== "string") return;
+    const { enterpriseUrl, refresh: token } = credential;
+    if (enterpriseUrl !== undefined && typeof enterpriseUrl !== "string") return;
+    return { token, enterpriseUrl };
+  }
+
+  function servicesFor(adapter: PlanLimitsAdapter) {
+    if (!adapter.piProviders.includes(COPILOT_PROVIDER)) return { env, cache, alerted };
+    const login = readCopilotLogin();
+    const fingerprint = login && createHash("sha256").update(JSON.stringify(login)).digest("hex");
+    // Bind requests and their cache to the same login. An in-flight request
+    // must not populate the new account's cache after the login changes.
+    if (!copilotState || copilotState.fingerprint !== fingerprint) {
+      copilotState = { fingerprint, cache: new SnapshotCache(), alerted: new Set<string>() };
+    }
+    return { env: { ...env, getPiCopilotOAuth: async () => login }, cache: copilotState.cache, alerted: copilotState.alerted };
+  }
 
   const activeAdapter = (ctx: ExtensionContext) => adapterForProvider(enabled, ctx.model?.provider);
 
@@ -143,9 +167,9 @@ export default async function planLimits(pi: ExtensionAPI) {
     if (!ctx.hasUI) return;
     const paint = paintWith(ctx.ui.theme);
     const adapter = activeAdapter(ctx);
-    const state = adapter ? cache.get(adapter.id) : undefined;
-    const limits = adapter && state?.snapshot
-      ? formatStatus(state.snapshot, { stale: state.stale, paint, name: adapter.displayName })
+    const state = adapter ? servicesFor(adapter).cache.get(adapter.id) : undefined;
+    const limits = adapter && state
+      ? formatStatus(state.snapshot, { stale: state.stale, showUnavailableMeter: adapter.showUnavailableMeter, paint, name: adapter.displayName })
       : "";
     ctx.ui.setStatus(STATUS_KEY, limits || undefined);
     const today = formatTodayStatus(todayTotals(usage.records()), paint);
@@ -165,7 +189,8 @@ export default async function planLimits(pi: ExtensionAPI) {
   async function refreshActive(ctx: ExtensionContext, opts: { idle?: boolean } = {}) {
     const adapter = activeAdapter(ctx);
     if (!adapter) return render(ctx);
-    await cache.refresh(adapter, env, { idle: opts.idle });
+    const services = servicesFor(adapter);
+    await services.cache.refresh(adapter, services.env, { idle: opts.idle });
     render(ctx);
     try {
       alert(ctx, adapter);
@@ -174,14 +199,12 @@ export default async function planLimits(pi: ExtensionAPI) {
     }
   }
 
-  /** Windows already announced near their limit, per reset period (this pi process). */
-  const alerted = new Set<string>();
-
   /** One notification per window when it reaches 90%, and again if it hits 100%. */
   function alert(ctx: ExtensionContext, adapter: PlanLimitsAdapter) {
     if (!ctx.hasUI) return;
-    const snap = cache.get(adapter.id).snapshot;
-    if (!snap) return;
+    const { cache, alerted } = servicesFor(adapter);
+    const { snapshot: snap, stale } = cache.get(adapter.id);
+    if (!snap || (adapter.showUnavailableMeter && stale)) return;
     for (const a of limitAlerts(adapter.displayName, snap, alerted)) {
       alerted.add(a.key);
       ctx.ui.notify(a.message, a.level === "critical" ? "error" : "warning");
@@ -196,7 +219,7 @@ export default async function planLimits(pi: ExtensionAPI) {
     const adapter = adapterForProvider(enabled, m.provider);
     const snap = adapter?.fromAssistantMessage?.(message);
     if (!adapter || !snap) return false;
-    cache.put(adapter.id, snap);
+    servicesFor(adapter).cache.put(adapter.id, snap);
     if (ctxRef) alert(ctxRef, adapter);
     return true;
   }
@@ -328,11 +351,13 @@ export default async function planLimits(pi: ExtensionAPI) {
 
       const entries: ReportEntry[] = await Promise.all(
         enabled.map(async (adapter): Promise<ReportEntry> => {
-          const base = { name: adapter.displayName, active: adapter === active };
-          const creds = await adapter.hasCredentials(env).catch(() => ({ ok: false as const, reason: "credential check failed" }));
+          const base = { name: adapter.displayName, active: adapter === active, showUnavailableMeter: adapter.showUnavailableMeter };
+          const services = servicesFor(adapter);
+          const creds = await adapter.hasCredentials(services.env).catch(() => ({ ok: false as const, reason: "credential check failed" }));
           if (!creds.ok) return { ...base, note: creds.reason, missing: true };
-          const result = await cache.refresh(adapter, env, { force });
-          const s = cache.get(adapter.id);
+          const result = await services.cache.refresh(adapter, services.env, { force });
+          if (services.cache !== servicesFor(adapter).cache) return base;
+          const s = services.cache.get(adapter.id);
           let note = s.stale && s.error ? `last refresh failed: ${s.error}` : undefined;
           if (result === "backoff") note = `${note ? `${note}; ` : ""}backing off, will retry later`;
           return { ...base, snapshot: s.snapshot, stale: s.stale, note };

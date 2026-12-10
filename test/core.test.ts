@@ -40,6 +40,33 @@ test("formatStatus matches the footer layout", () => {
   assert.equal(formatStatus(s, { now, bars: false, stale: true }), "5h 34% ↻2h10m · 7d 61% ↻Thu (stale)");
 });
 
+const creditsAt = new Date("2026-12-10T00:00:00Z");
+const creditsReset = new Date("2027-01-01T00:00:00Z");
+const creditSnapshot: PlanSnapshot = {
+  fetchedAt: creditsAt,
+  windows: [{ label: "monthly", usedPct: 26.05, resetsAt: creditsReset, quantity: { used: 2084, total: 8000, unit: "AI credits" } }],
+};
+
+test("counted quota displays the used amount over the total", () => {
+  assert.match(formatStatus(creditSnapshot, { now: creditsAt, bars: false }), /2,084 \/ 8,000 AI credits used/);
+  assert.match(formatReport([{ name: "GitHub Copilot", snapshot: creditSnapshot }], creditsAt), /2,084 \/ 8,000 AI credits used/);
+});
+
+test("an opted-in provider displays only N/A when no current meter is available", () => {
+  const cases: [PlanSnapshot | undefined, Date, boolean][] = [
+    [{ windows: [], fetchedAt: creditsAt }, creditsAt, false],
+    [creditSnapshot, creditsReset, false],
+    [creditSnapshot, creditsAt, true],
+    [undefined, creditsAt, false],
+  ];
+  for (const [snapshot, now, stale] of cases) {
+    assert.equal(formatStatus(snapshot, { name: "GitHub Copilot", now, stale, showUnavailableMeter: true }), "GitHub Copilot N/A");
+    const report = formatReport([{ name: "GitHub Copilot", snapshot, stale, showUnavailableMeter: true, note: "quota error" }], now);
+    assert.match(report, /N\/A/);
+    assert.doesNotMatch(report, /2,084|0%|stale|quota error/);
+  }
+});
+
 test("bars: rounded fill, at least one cell for non-zero use", () => {
   assert.equal(bar(0, 5), "─────");
   assert.equal(bar(1, 5), "━────");
@@ -149,7 +176,8 @@ test("cache: put ignores older data and keeps known plan", () => {
 
 test("adapters are auto-discovered and gated by registered providers", async () => {
   const all = await loadAdapters();
-  assert.deepEqual(all.map((a) => a.id), ["claude", "codex", "cursor"]);
+  assert.deepEqual(all.map((a) => a.id), ["claude", "codex", "cursor", "copilot"]);
+  assert.equal(adapterForProvider(all, "github-copilot")?.id, "copilot");
   const enabled = enabledAdapters(all, ["anthropic", "openai-codex"]); // pi-cursor-sdk not installed
   assert.deepEqual(enabled.map((a) => a.id), ["claude", "codex"]);
   assert.equal(adapterForProvider(all, "pi-claude-cli")?.id, "claude");

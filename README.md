@@ -44,10 +44,11 @@ pi install git:github.com/bishalr0y/pi-plan-limits
 | Claude | `pi-claude-cli`, `anthropic`, `claude-code` | 5h, 7d, per-model weekly | `pi-claude-cli` message diagnostics (no request); Claude Code login (macOS Keychain, `~/.claude/.credentials.json`); pi `anthropic` OAuth |
 | Codex | `openai-codex` | 5h, weekly | pi `openai-codex` login (`/login`) |
 | Cursor | `cursor` (from [pi-cursor-sdk](https://www.npmjs.com/package/pi-cursor-sdk)) | included usage per period (weekly/monthly) | `CURSOR_API_KEY`; cursor-agent login; Cursor app; pi `cursor` key |
+| GitHub Copilot | `github-copilot` | monthly AI credits used / total | Pi's GitHub Copilot OAuth login (`/login github-copilot` on `github.com`) |
 
-An adapter turns on only when pi has one of its providers registered. A provider without credentials is hidden from the footer and shown with the reason in `/plan-limits`.
+An adapter is enabled only when one of its providers is registered in Pi. `/plan-limits all` includes providers without credentials; the active provider is always included.
 
-All three usage endpoints are undocumented and may change. Parsers are tolerant, and a failed fetch keeps the last good numbers marked `(stale)`.
+Usage endpoints are undocumented and may change. Other providers mark the last good numbers `(stale)` after a failed fetch. 
 
 ## Safety
 
@@ -74,7 +75,7 @@ export const myAdapter: PlanLimitsAdapter = {
 
 ```bash
 npm install
-npm run check                                    # typecheck + tests (node --test, no deps)
+npm run check                                    # typecheck + tests
 pi -e . -p "/plan-limits"                        # one-off run without installing
 pi install /path/to/pi-plan-limits               # local dev install, then /reload after edits
 ```

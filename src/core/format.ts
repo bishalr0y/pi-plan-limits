@@ -58,6 +58,16 @@ export function formatAbsolute(d: Date): string {
 }
 
 const fmtPct = (n: number): string => `${Math.round(n)}%`;
+const quantityNumber = new Intl.NumberFormat("en-US");
+
+function formatMeter(w: PlanWindow, pct: number): string {
+  const q = w.quantity;
+  return q ? `${quantityNumber.format(q.used)} / ${quantityNumber.format(q.total)} ${q.unit} used` : fmtPct(pct);
+}
+
+function meterUnavailable(windows: readonly PlanWindow[], stale: boolean | undefined, now: Date): boolean {
+  return !!stale || !windows.some((w) => !w.resetsAt || w.resetsAt > now);
+}
 
 /**
  * A window whose reset time has passed no longer shows its old percentage:
@@ -83,7 +93,7 @@ function windowShort(w: PlanWindow, now: Date, paint: Paint, bars: boolean): str
   const level = levelFor(pct);
   const parts = [paint("muted", w.label)];
   if (bars) parts.push(bar(pct, FOOTER_BAR_CELLS, paint));
-  parts.push(paint(level, fmtPct(pct)));
+  parts.push(paint(level, formatMeter(w, pct)));
   if (w.resetsAt && w.resetsAt > now) parts.push(paint("dim", `↻${formatResetShort(w.resetsAt, now)}`));
   return parts.join(" ");
 }
@@ -94,19 +104,21 @@ export interface StatusOptions {
   paint?: Paint;
   /** Provider name shown first, e.g. "Claude". */
   name?: string;
-  /** Mini usage bars before each percentage. Default true. */
+  /** Mini usage bars before each value. Default true. */
   bars?: boolean;
+  showUnavailableMeter?: boolean;
 }
 
 /** Footer text: `Claude 5h ━━─── 34% ↻2h10m · 7d ━━━── 61% ↻Sat`. */
-export function formatStatus(snap: PlanSnapshot, opts: StatusOptions = {}): string {
+export function formatStatus(snap: PlanSnapshot | undefined, opts: StatusOptions = {}): string {
   const now = opts.now ?? new Date();
   const paint = opts.paint ?? plain;
   const bars = opts.bars ?? true;
-  const parts = snap.windows.filter((w) => !w.detail).map((w) => windowShort(w, now, paint, bars));
-  if (parts.length === 0) return "";
-  let text = parts.join(paint("dim", " · "));
-  if (opts.name) text = `${paint("accent", opts.name)} ${text}`;
+  const windows = snap?.windows.filter((w) => !w.detail) ?? [];
+  const prefix = opts.name ? `${paint("accent", opts.name)} ` : "";
+  if (opts.showUnavailableMeter && meterUnavailable(windows, opts.stale, now)) return prefix + paint("muted", "N/A");
+  if (windows.length === 0) return "";
+  const text = prefix + windows.map((w) => windowShort(w, now, paint, bars)).join(paint("dim", " · "));
   return opts.stale ? `${text} ${paint("warning", "(stale)")}` : text;
 }
 
@@ -114,6 +126,7 @@ export interface ReportEntry {
   name: string;
   snapshot?: PlanSnapshot;
   stale?: boolean;
+  showUnavailableMeter?: boolean;
   /** Last error, or the reason credentials are missing. */
   note?: string;
   active?: boolean;
@@ -159,6 +172,10 @@ export function formatReport(entries: ReportEntry[], now: Date = new Date(), pai
     const header = [marker + paint(e.active ? "title" : "strong", e.name)];
     if (e.snapshot?.plan) header.push(paint("muted", e.snapshot.plan));
     if (e.active) header.push(paint("dim", "· active"));
+    if (e.showUnavailableMeter && meterUnavailable(e.snapshot?.windows ?? [], e.stale, now)) {
+      blocks.push(`${header.join(" ")}\n${paint("muted", "    N/A")}`);
+      continue;
+    }
     if (e.stale) header.push(paint("warning", "· stale"));
     lines.push(header.join(" "));
     if (e.snapshot) {
@@ -171,7 +188,7 @@ export function formatReport(entries: ReportEntry[], now: Date = new Date(), pai
         const row = [
           paint("muted", w.label.padEnd(width)),
           bar(pct, REPORT_BAR_CELLS, paint),
-          paint(levelFor(pct), fmtPct(pct).padStart(4)),
+          paint(levelFor(pct), formatMeter(w, pct).padStart(4)),
           reset,
         ];
         lines.push(`    ${row.join("  ")}`.trimEnd());
