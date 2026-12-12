@@ -1,0 +1,117 @@
+<!doctype html>
+<!--
+  Source for assets/copilot-before-after.png (0.3.0 announcement, 1600x900).
+  Footer strips copy pi's real three-line footer (captured from pi 1.10 with the
+  tokyonight-moon theme). Copilot numbers are demo data for a Pro plan.
+  Regenerate with any Chromium:
+    chrome-headless-shell --hide-scrollbars --force-device-scale-factor=2 \
+      --window-size=1600,900 --screenshot=assets/copilot-before-after.png \
+      assets/copilot-before-after.html
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --paper: #f2efe6; --ink: #16171f; --ink2: #55576a; --ink3: #8d8f9c; --line: #d9d4c6;
+    --mark: #c3e88d; --markInk: #2f5d12;
+    /* tokyonight-moon, as pi renders it */
+    --tbg: #222436; --tbg2: #1e2030; --tborder: #2f334d;
+    --text: #c8d3f5; --muted: #828bb8; --dim: #737aa2; --accent: #82aaff;
+    --success: #c3e88d; --cyan: #86e1fc; --green: #c3e88d;
+    --mono: "Berkeley Mono", "MonoLisa", "JetBrains Mono", ui-monospace, Menlo, monospace;
+    --sans: -apple-system, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1600px; height: 900px; overflow: hidden; }
+  body { background: var(--paper); color: var(--ink); font-family: var(--sans); position: relative; }
+  /* faint paper dots */
+  body::before { content: ""; position: absolute; inset: 0;
+    background-image: radial-gradient(rgba(22,23,31,.07) 1px, transparent 1.2px); background-size: 22px 22px; }
+
+  .top { position: absolute; left: 110px; right: 110px; top: 74px; display: flex; justify-content: space-between; align-items: center;
+         font: 600 17px/1 var(--mono); color: var(--ink2); }
+  .top .name { display: inline-flex; align-items: center; gap: 12px; }
+  .top .name i { width: 11px; height: 11px; border-radius: 50%; background: #3f9b2a; }
+  .top .ver { color: var(--ink); background: var(--mark); padding: 7px 11px; border-radius: 8px; }
+
+  h1 { position: absolute; left: 106px; top: 136px; font: 800 78px/1.04 var(--sans); letter-spacing: -.035em; }
+  h1 .hl { background: linear-gradient(transparent 58%, var(--mark) 58%, var(--mark) 92%, transparent 92%); padding: 0 6px; margin: 0 -6px; }
+  h1 .soft { color: var(--ink2); }
+
+  .rows { position: absolute; left: 110px; right: 110px; top: 362px; display: grid; grid-template-columns: 150px 1fr; row-gap: 34px; }
+  .label { padding-top: 22px; }
+  .label b { display: block; font: 800 15px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; }
+  .label span { display: block; margin-top: 9px; font: 600 15px/1 var(--mono); color: var(--ink3); }
+  .before.label b { color: var(--ink3); }
+  .after.label b { color: var(--ink); }
+  .after.label span { color: var(--markInk); }
+
+  .term { background: var(--tbg); border-radius: 16px; padding: 20px 28px; font: 400 21px/1.5 var(--mono); color: var(--dim);
+          box-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 18px 40px -18px rgba(22,23,31,.45); position: relative; }
+  .before .term { background: #2a2c3f; }
+  .empty { display: inline-block; border: 2px dashed #4a4f70; border-radius: 9px; padding: 0 14px; margin: 0 12px 0 -10px;
+           color: #5c6285; font-style: italic; }
+  .line { display: flex; justify-content: space-between; white-space: pre; }
+  .muted { color: var(--muted); } .accent { color: var(--accent); } .t { color: var(--text); }
+  .ok { color: var(--success); font-weight: 700; } .tok { color: var(--cyan); font-weight: 700; } .usd { color: var(--green); font-weight: 700; }
+  .fill { color: var(--success); }
+  .gap { color: transparent; }
+
+  /* highlight around the new footer section */
+  .new { position: relative; margin-right: 10px; }
+  .new::before { content: ""; position: absolute; left: -10px; right: -8px; top: -4px; bottom: -4px;
+                 border: 2px solid var(--mark); border-radius: 9px; box-shadow: 0 0 22px -4px rgba(195,232,141,.55); }
+
+  .note { position: absolute; font: 600 19px/1.35 var(--sans); color: var(--ink2); }
+  .note b { color: var(--ink); }
+  .n2 { left: 352px; top: 686px; padding-left: 50px; }
+  .n2 svg { position: absolute; left: 0; top: -14px; }
+
+  .bottom { position: absolute; left: 110px; right: 110px; bottom: 66px; display: flex; align-items: center; gap: 26px; }
+  .install { font: 600 21px/1 var(--mono); color: #f2efe6; background: var(--ink); padding: 17px 22px; border-radius: 13px; }
+  .install span { color: var(--mark); margin-right: 12px; }
+  .also { font: 500 18px/1.35 var(--sans); color: var(--ink2); }
+  .also b { color: var(--ink); }
+  .repo { margin-left: auto; font: 500 16px/1 var(--mono); color: var(--ink3); }
+  .repo b { color: var(--ink2); font-weight: 600; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <span class="name"><i></i>pi-plan-limits</span>
+    <span class="ver">v0.3.0 · GitHub Copilot</span>
+  </div>
+
+  <h1><span class="hl">Copilot</span> limits,<br><span class="soft">right in your pi footer.</span></h1>
+
+  <div class="rows">
+    <div class="before label"><b>Before</b><span>v0.2.1</span></div>
+    <div class="before"><div class="term">
+      <div class="line"><span>~/code/app (main)</span></div>
+      <div class="line"><span>$0.000 (sub) 18.2%/1.1M (auto)</span><span>(github-copilot) gpt-5.6-luna • medium</span></div>
+      <div class="line"><span><span class="empty">no plan limits for Copilot</span>today <span class="tok">12.3M</span> tok · <span class="usd">$6.05</span></span></div>
+    </div></div>
+
+    <div class="after label"><b>After</b><span>v0.3.0</span></div>
+    <div class="after"><div class="term">
+      <div class="line"><span>~/code/app (main)</span></div>
+      <div class="line"><span>$0.000 (sub) 18.2%/1.1M (auto)</span><span>(github-copilot) gpt-5.6-luna • medium</span></div>
+      <div class="line"><span><span class="new"><span class="accent">Copilot</span> <span class="muted">premium</span> <span class="fill">━━━</span>── <span class="ok">64%</span> ↻Jan 1</span> │ today <span class="tok">12.3M</span> tok · <span class="usd">$6.05</span></span></div>
+    </div></div>
+  </div>
+
+  <div class="note n2">
+    <svg width="40" height="44" viewBox="0 0 40 44" fill="none" stroke="#16171f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M34 36 C 18 34, 10 24, 9 4"/><path d="M3 12 L9 3 L15 12"/>
+    </svg>
+    <b>Premium requests used</b> + when they reset.<br>Copilot Free shows chat &amp; completions.
+  </div>
+
+  <div class="bottom">
+    <div class="install"><span>$</span>pi install npm:pi-plan-limits</div>
+    <div class="also">Also tracks <b>Claude</b>, <b>Codex</b> &amp; <b>Cursor</b>.<br><code style="font-family:var(--mono)">/plan-limits</code> for every window.</div>
+    <div class="repo">github.com/<b>bishalr0y/pi-plan-limits</b></div>
+  </div>
+</body>
+</html>
