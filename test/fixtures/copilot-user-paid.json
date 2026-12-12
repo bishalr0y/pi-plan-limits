@@ -1,0 +1,15 @@
+{
+  "copilot_plan": "enterprise",
+  "token_based_billing": true,
+  "quota_reset_date": "2027-01-01",
+  "quota_snapshots": {
+    "premium_interactions": {
+      "entitlement": 8000,
+      "remaining": 5915,
+      "quota_remaining": 5915.7,
+      "percent_remaining": 73.9,
+      "credits_used": 2084,
+      "unlimited": false
+    }
+  }
+}

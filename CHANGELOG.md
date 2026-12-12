@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Copilot: `/plan-limits` shows AI credits used out of the monthly total, e.g. `2,084 / 8,000 credits`. The footer stays a short percentage. ([#2](https://github.com/bishalr0y/pi-plan-limits/issues/2), from [#1](https://github.com/bishalr0y/pi-plan-limits/pull/1) by @cltec)
+
+### Changed
+
+- Copilot: the footer label is `credits` instead of `premium`, GitHub's name for them since June 2026. On paid plans the percentage comes from the credits used, so it matches GitHub's billing page.
+- Copilot: only tokens shaped like GitHub's are sent, and the request never follows a redirect. A stored credential of any other shape is skipped, and `/plan-limits all` says why.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added

@@ -23,7 +23,8 @@ const HEADERS = {
 
 // ---------- parsing (pure, unit-tested) ----------
 
-const LABELS: Record<string, string> = { premium_interactions: "premium", chat: "chat", completions: "compl" };
+// GitHub moved premium requests to monthly AI credits on 2026-06-01; the quota key kept its old name.
+const LABELS: Record<string, string> = { premium_interactions: "credits", chat: "chat", completions: "compl" };
 const labelFor = (key: string) => LABELS[key] ?? key.replace(/_/g, " ");
 
 const PLAN_NAMES: Record<string, string> = {
@@ -34,15 +35,34 @@ const PLAN_NAMES: Record<string, string> = {
   enterprise: "Enterprise",
 };
 
+export type LaneUsage = Pick<PlanWindow, "usedPct" | "quantity">;
+
 /**
- * Used % of one `quota_snapshots` entry, or undefined when it carries no
+ * Usage of one `quota_snapshots` entry, or undefined when it carries no
  * metered quota: unlimited, not part of the plan, or an all-zero placeholder
  * (e.g. Business seats on usage-based billing).
+ *
+ * For the AI-credits lane with `credits_used`, the % and counts follow
+ * GitHub's billing page. Otherwise the % comes from `percent_remaining` (or
+ * remaining/entitlement). Other lanes (Free chat, completions) also report a
+ * `credits_used` of 0 that does not measure them, so only this lane uses it.
  */
-export function snapshotUsedPct(q: Json): number | undefined {
+export function laneUsage(q: Json, key = "premium_interactions"): LaneUsage | undefined {
   if (q.unlimited === true || q.has_quota === false) return undefined;
   const entitlement = num(q.entitlement);
   if (entitlement !== undefined && entitlement <= 0) return undefined;
+  const creditsUsed = num(q.credits_used);
+  if (key === "premium_interactions" && entitlement !== undefined && creditsUsed !== undefined && creditsUsed >= 0) {
+    return {
+      usedPct: clampPct((creditsUsed / entitlement) * 100),
+      quantity: { used: creditsUsed, total: entitlement, unit: "credits" },
+    };
+  }
+  const usedPct = snapshotUsedPct(q, entitlement);
+  return usedPct === undefined ? undefined : { usedPct };
+}
+
+function snapshotUsedPct(q: Json, entitlement: number | undefined): number | undefined {
   const remainingPct = num(q.percent_remaining);
   if (remainingPct !== undefined) return clampPct(100 - remainingPct);
   const remaining = num(q.remaining) ?? num(q.quota_remaining);
@@ -59,8 +79,8 @@ export function parseUserResponse(body: unknown, fetchedAt = new Date()): PlanSn
   if (isObject(body.quota_snapshots)) {
     for (const [key, q] of Object.entries(body.quota_snapshots)) {
       if (!isObject(q)) continue;
-      const used = snapshotUsedPct(q);
-      if (used !== undefined) found.set(key, { label: labelFor(key), usedPct: used, resetsAt });
+      const usage = laneUsage(q, key);
+      if (usage) found.set(key, { label: labelFor(key), ...usage, resetsAt });
     }
   }
 
@@ -75,7 +95,7 @@ export function parseUserResponse(body: unknown, fetchedAt = new Date()): PlanSn
     found.set(key, { label: labelFor(key), usedPct: clampPct((1 - l / t) * 100), resetsAt: limitedReset });
   }
 
-  // Premium requests are what paid plans run out of; the rest go to /plan-limits only.
+  // AI credits are what paid plans run out of; the rest go to /plan-limits only.
   const premium = found.get("premium_interactions");
   const windows = premium
     ? [premium, ...[...found.values()].filter((w) => w !== premium).map((w) => ({ ...w, detail: true }))]
@@ -113,9 +133,13 @@ export function tokenFromCopilotConfig(body: unknown): string | undefined {
   return;
 }
 
+/** GitHub OAuth / app / personal access tokens. Anything else is never sent. */
+export const isGitHubToken = (token: string): boolean => /^(gh[oup]_|github_pat_)[A-Za-z0-9_]+$/.test(token);
+
 // ---------- credentials (read-only) ----------
 
 type Cred = { token: string; url: string; source: string };
+type Resolved = { cred: Cred } | { reason: string };
 
 async function readJson(path: string): Promise<unknown> {
   try {
@@ -134,18 +158,28 @@ function copilotConfigDir(): string {
  * The GitHub OAuth token, not the short-lived Copilot session token pi sends
  * with requests: the usage endpoint only accepts the former.
  */
-async function resolveCred(env: AdapterEnv): Promise<Cred | undefined> {
+async function candidates(env: AdapterEnv): Promise<Cred[]> {
+  const found: Cred[] = [];
   const pi = await env.readPiCredential?.(PI_PROVIDER).catch(() => undefined);
   if (pi?.type === "oauth" && str(pi.refresh)) {
-    return { token: str(pi.refresh)!, url: userUrl(str(pi.enterpriseUrl)), source: "pi auth (github-copilot)" };
+    found.push({ token: str(pi.refresh)!, url: userUrl(str(pi.enterpriseUrl)), source: "pi auth (github-copilot)" });
   }
   const envToken = process.env.COPILOT_GITHUB_TOKEN?.trim();
-  if (envToken) return { token: envToken, url: userUrl(), source: "COPILOT_GITHUB_TOKEN" };
+  if (envToken) found.push({ token: envToken, url: userUrl(), source: "COPILOT_GITHUB_TOKEN" });
   for (const file of ["apps.json", "hosts.json"]) {
     const token = tokenFromCopilotConfig(await readJson(join(copilotConfigDir(), file)));
-    if (token) return { token, url: userUrl(), source: `github-copilot/${file}` };
+    if (token) found.push({ token, url: userUrl(), source: `github-copilot/${file}` });
   }
-  return undefined;
+  return found;
+}
+
+/** The first source holding a GitHub-shaped token; the others are skipped, never sent. */
+async function resolveCred(env: AdapterEnv): Promise<Resolved> {
+  const found = await candidates(env);
+  const cred = found.find((c) => isGitHubToken(c.token));
+  if (cred) return { cred };
+  if (found.length === 0) return { reason: "not logged in (run /login and pick GitHub Copilot)" };
+  return { reason: `${found.map((c) => c.source).join(", ")}: not a GitHub token, not sent (run /login and pick GitHub Copilot)` };
 }
 
 // ---------- adapter ----------
@@ -156,15 +190,21 @@ export const copilotAdapter: PlanLimitsAdapter = {
   piProviders: [PI_PROVIDER],
 
   async hasCredentials(env): Promise<CredentialCheck> {
-    const cred = await resolveCred(env);
-    return cred ? { ok: true, source: cred.source } : { ok: false, reason: "not logged in (run /login and pick GitHub Copilot)" };
+    const r = await resolveCred(env);
+    return "cred" in r ? { ok: true, source: r.cred.source } : { ok: false, reason: r.reason };
   },
 
   async fetch(signal, env) {
-    const cred = await resolveCred(env);
-    if (!cred) throw new CredentialUnavailableError("not logged in to github-copilot");
-    // GitHub's older `token` scheme: this endpoint refuses `Bearer`.
-    const body = await fetchJson(cred.url, { signal, headers: { ...HEADERS, Authorization: `token ${cred.token}` } });
+    const r = await resolveCred(env);
+    if (!("cred" in r)) throw new CredentialUnavailableError(r.reason);
+    const { cred } = r;
+    const body = await fetchJson(cred.url, {
+      signal,
+      // The endpoint answers directly; a redirect must not carry the token to another host.
+      redirect: "error",
+      // GitHub's `token` scheme, as Copilot's own clients send it.
+      headers: { ...HEADERS, Authorization: `token ${cred.token}` },
+    });
     return parseUserResponse(body);
   },
 };

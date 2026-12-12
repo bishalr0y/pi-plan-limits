@@ -6,6 +6,8 @@ export interface PlanWindow {
   label: string;
   /** 0–100. */
   usedPct: number;
+  /** Absolute amounts, e.g. 2084 of 8000 credits. Shown next to the % in /plan-limits, never in the footer. */
+  quantity?: { used: number; total: number; unit: string };
   resetsAt?: Date;
   /** Shown only in /plan-limits, not in the footer. */
   detail?: boolean;

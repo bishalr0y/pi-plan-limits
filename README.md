@@ -44,11 +44,11 @@ pi install git:github.com/bishalr0y/pi-plan-limits
 | Claude | `pi-claude-cli`, `anthropic`, `claude-code` | 5h, 7d, per-model weekly | `pi-claude-cli` message diagnostics (no request); Claude Code login (macOS Keychain, `~/.claude/.credentials.json`); pi `anthropic` OAuth |
 | Codex | `openai-codex` | 5h, weekly | pi `openai-codex` login (`/login`) |
 | Cursor | `cursor` (from [pi-cursor-sdk](https://www.npmjs.com/package/pi-cursor-sdk)) | included usage per period (weekly/monthly) | `CURSOR_API_KEY`; cursor-agent login; Cursor app; pi `cursor` key |
-| Copilot | `github-copilot` | monthly premium requests (Free plan: chat, completions) | GitHub token from pi `github-copilot` login (`/login`, incl. Enterprise); `COPILOT_GITHUB_TOKEN`; copilot.vim / Copilot CLI `~/.config/github-copilot/apps.json` |
+| Copilot | `github-copilot` | monthly AI credits, with counts in `/plan-limits` (Free plan: chat, completions) | GitHub token from pi `github-copilot` login (`/login`, incl. Enterprise); `COPILOT_GITHUB_TOKEN`; copilot.vim / Copilot CLI `~/.config/github-copilot/apps.json` |
 
 An adapter turns on only when pi has one of its providers registered. A provider without credentials is hidden from the footer and shown with the reason in `/plan-limits`.
 
-Copilot's footer shows premium requests. Chat and completions are unlimited on paid plans, so they are left out. A seat on usage-based billing has no metered quota, so it shows only its plan name.
+Copilot's footer shows the share of monthly AI credits used. `/plan-limits` adds the count, e.g. `2,084 / 8,000 credits`, matching GitHub's billing page. Chat and completions are unlimited on paid plans, so they are left out. A seat on usage-based billing with no allowance has no metered quota, so it shows only its plan name. Only tokens shaped like GitHub's (`gho_`, `ghu_`, `ghp_`, `github_pat_`) are sent, and never through a redirect.
 
 All usage endpoints are undocumented and may change. Parsers are tolerant, and a failed fetch keeps the last good numbers marked `(stale)`.
 
@@ -84,7 +84,7 @@ pi -e . -p "/plan-limits"                        # one-off run without installin
 pi install /path/to/pi-plan-limits               # local dev install, then /reload after edits
 ```
 
-Parser tests run against recorded responses in `test/fixtures/` with tokens removed. The Codex fixture and `copilot-user.json` (a paid plan) are synthetic, based on CodexBar, until real responses are recorded. `copilot-user-free.json` is a real Copilot Free response.
+Parser tests run against recorded responses in `test/fixtures/` with tokens removed. The Codex fixture and `copilot-user.json` (an older premium-request plan) are synthetic, based on CodexBar, until real responses are recorded. `copilot-user-free.json` is a real Copilot Free response. `copilot-user-paid.json` is a paid, usage-billed response from #1, with synthetic numbers.
 
 ## Releasing
 

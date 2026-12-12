@@ -58,6 +58,14 @@ export function formatAbsolute(d: Date): string {
 }
 
 const fmtPct = (n: number): string => `${Math.round(n)}%`;
+const fmtCount = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+
+/** "2,084 / 8,000 credits"; empty once the window has reset, since the counts predate the reset. */
+export function formatQuantity(w: PlanWindow, now: Date = new Date()): string {
+  const q = w.quantity;
+  if (!q || effectivePct(w, now) !== w.usedPct) return "";
+  return `${fmtCount.format(q.used)} / ${fmtCount.format(q.total)} ${q.unit}`;
+}
 
 /**
  * A window whose reset time has passed no longer shows its old percentage:
@@ -168,10 +176,12 @@ export function formatReport(entries: ReportEntry[], now: Date = new Date(), pai
         const reset = w.resetsAt && w.resetsAt > now
           ? paint("dim", `resets in ${formatDuration(w.resetsAt.getTime() - now.getTime())} · ${formatAbsolute(w.resetsAt)}`)
           : "";
+        const quantity = formatQuantity(w, now);
         const row = [
           paint("muted", w.label.padEnd(width)),
           bar(pct, REPORT_BAR_CELLS, paint),
           paint(levelFor(pct), fmtPct(pct).padStart(4)),
+          ...(quantity ? [paint("muted", quantity)] : []),
           reset,
         ];
         lines.push(`    ${row.join("  ")}`.trimEnd());

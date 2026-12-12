@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isIdle, SnapshotCache } from "../src/core/cache.ts";
-import { bar, formatReport, formatResetShort, formatStatus, hiddenHint, levelFor, limitAlerts, parseReportArgs, visibleEntries } from "../src/core/format.ts";
+import { bar, formatQuantity, formatReport, formatResetShort, formatStatus, hiddenHint, levelFor, limitAlerts, parseReportArgs, visibleEntries } from "../src/core/format.ts";
 import { loadAdapters } from "../src/adapters/index.ts";
 import { adapterForProvider, enabledAdapters } from "../src/core/registry.ts";
 import { HttpError, type AdapterEnv, type PlanLimitsAdapter, type PlanSnapshot } from "../src/core/types.ts";
@@ -38,6 +38,30 @@ test("formatStatus matches the footer layout", () => {
   assert.equal(formatStatus(s, { now }), "5h ━━─── 34% ↻2h10m · 7d ━━━── 61% ↻Thu");
   assert.equal(formatStatus(s, { now, bars: false, name: "Claude" }), "Claude 5h 34% ↻2h10m · 7d 61% ↻Thu");
   assert.equal(formatStatus(s, { now, bars: false, stale: true }), "5h 34% ↻2h10m · 7d 61% ↻Thu (stale)");
+});
+
+test("counts: /plan-limits shows them, the footer never does, gone after reset", () => {
+  const now = new Date(2026, 11, 12, 10, 0);
+  const resetsAt = new Date(2027, 0, 1, 0, 0);
+  const s: PlanSnapshot = {
+    windows: [{ label: "credits", usedPct: 26.05, resetsAt, quantity: { used: 2084, total: 8000, unit: "credits" } }],
+    fetchedAt: now,
+  };
+  assert.equal(formatQuantity(s.windows[0]!, now), "2,084 / 8,000 credits");
+  assert.match(formatReport([{ name: "Copilot", snapshot: s }], now), /credits {2}━{5}─{15} {3}26% {2}2,084 \/ 8,000 credits {2}resets in /);
+  assert.equal(formatStatus(s, { now, bars: false }), "credits 26% ↻Jan 1");
+
+  const after = new Date(2027, 0, 1, 0, 1);
+  assert.equal(formatQuantity(s.windows[0]!, after), "");
+  assert.doesNotMatch(formatReport([{ name: "Copilot", snapshot: s }], after), /2,084/);
+});
+
+test("counts: fractional amounts, no counts for windows without them", () => {
+  const now = new Date(2026, 11, 12, 10, 0);
+  assert.equal(formatQuantity({ label: "c", usedPct: 4, quantity: { used: 12.5, total: 300, unit: "credits" } }, now), "12.5 / 300 credits");
+  assert.equal(formatQuantity({ label: "5h", usedPct: 34 }, now), "");
+  const report = formatReport([{ name: "Claude", snapshot: { windows: [{ label: "5h", usedPct: 34 }], fetchedAt: now } }], now);
+  assert.match(report, /5h {2}━{7}─{13} {3}34%$/m);
 });
 
 test("bars: rounded fill, at least one cell for non-zero use", () => {
