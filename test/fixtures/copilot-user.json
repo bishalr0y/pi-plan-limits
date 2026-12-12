@@ -1,0 +1,39 @@
+{
+  "login": "octocat",
+  "copilot_plan": "individual",
+  "access_type_sku": "plus_monthly_subscriber_quota",
+  "quota_reset_date": "2027-01-01",
+  "quota_reset_date_utc": "2027-01-01T00:00:00.000Z",
+  "quota_snapshots": {
+    "chat": {
+      "entitlement": 0,
+      "overage_count": 0,
+      "overage_permitted": false,
+      "percent_remaining": 100,
+      "quota_id": "chat",
+      "quota_remaining": 0,
+      "remaining": 0,
+      "unlimited": true
+    },
+    "completions": {
+      "entitlement": 0,
+      "overage_count": 0,
+      "overage_permitted": false,
+      "percent_remaining": 100,
+      "quota_id": "completions",
+      "quota_remaining": 0,
+      "remaining": 0,
+      "unlimited": true
+    },
+    "premium_interactions": {
+      "entitlement": 300,
+      "overage_count": 0,
+      "overage_permitted": true,
+      "percent_remaining": 57.3,
+      "quota_id": "premium_interactions",
+      "quota_remaining": 171.9,
+      "remaining": 171,
+      "unlimited": false
+    }
+  }
+}

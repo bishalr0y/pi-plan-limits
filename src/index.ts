@@ -1,6 +1,7 @@
 // pi glue. The only file that touches pi APIs; src/core and src/adapters stay pi-free.
 import { homedir } from "node:os";
 import { join } from "node:path";
+import * as piAgent from "@earendil-works/pi-coding-agent";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 import { Box, Text } from "@earendil-works/pi-tui";
 import { loadAdapters } from "./adapters/index.ts";
@@ -118,6 +119,12 @@ export default async function planLimits(pi: ExtensionAPI) {
   const env: AdapterEnv = {
     async getPiApiKey(provider) {
       return ctxRef?.modelRegistry.getApiKeyForProvider(provider);
+    },
+    async readPiCredential(provider) {
+      // Namespace lookup: older pi versions may not export readStoredCredential.
+      const read = (piAgent as { readStoredCredential?: (id: string) => unknown }).readStoredCredential;
+      const cred = typeof read === "function" ? read(provider) : undefined;
+      return cred && typeof cred === "object" ? (cred as Record<string, unknown>) : undefined;
     },
   };
 

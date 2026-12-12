@@ -10,7 +10,7 @@ const isAdapter = (v: unknown): v is PlanLimitsAdapter =>
   typeof (v as PlanLimitsAdapter).hasCredentials === "function";
 
 /** Preferred order in /plan-limits; unknown adapters follow alphabetically. */
-const ORDER = ["claude", "codex", "cursor"];
+const ORDER = ["claude", "codex", "cursor", "copilot"];
 
 /**
  * Every adapter exported from a sibling file. Adding a provider means adding

@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- GitHub Copilot: monthly premium requests (chat and completions on the Free plan) and plan name, for pi's `github-copilot` provider. Uses the GitHub token from pi's Copilot login, `COPILOT_GITHUB_TOKEN`, or copilot.vim's config. GitHub Enterprise logins use their own host.
+
 ## [0.2.1] - 2026-12-06
 
 ### Changed

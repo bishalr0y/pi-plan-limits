@@ -30,6 +30,13 @@ export type CredentialCheck = { ok: true; source: string } | { ok: false; reason
 export interface AdapterEnv {
   /** Resolve an API key / OAuth access token pi holds for a pi provider ID. */
   getPiApiKey(piProvider: string): Promise<string | undefined>;
+  /**
+   * The raw credential pi stored for a provider (its `auth.json` entry), read
+   * only. For logins whose request key differs from the account token, e.g.
+   * GitHub Copilot, where the API key is a short-lived session token and the
+   * GitHub OAuth token sits in `refresh`.
+   */
+  readPiCredential?(piProvider: string): Promise<Record<string, unknown> | undefined>;
 }
 
 export interface PlanLimitsAdapter {

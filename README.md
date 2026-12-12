@@ -44,10 +44,13 @@ pi install git:github.com/bishalr0y/pi-plan-limits
 | Claude | `pi-claude-cli`, `anthropic`, `claude-code` | 5h, 7d, per-model weekly | `pi-claude-cli` message diagnostics (no request); Claude Code login (macOS Keychain, `~/.claude/.credentials.json`); pi `anthropic` OAuth |
 | Codex | `openai-codex` | 5h, weekly | pi `openai-codex` login (`/login`) |
 | Cursor | `cursor` (from [pi-cursor-sdk](https://www.npmjs.com/package/pi-cursor-sdk)) | included usage per period (weekly/monthly) | `CURSOR_API_KEY`; cursor-agent login; Cursor app; pi `cursor` key |
+| Copilot | `github-copilot` | monthly premium requests (Free plan: chat, completions) | GitHub token from pi `github-copilot` login (`/login`, incl. Enterprise); `COPILOT_GITHUB_TOKEN`; copilot.vim / Copilot CLI `~/.config/github-copilot/apps.json` |
 
 An adapter turns on only when pi has one of its providers registered. A provider without credentials is hidden from the footer and shown with the reason in `/plan-limits`.
 
-All three usage endpoints are undocumented and may change. Parsers are tolerant, and a failed fetch keeps the last good numbers marked `(stale)`.
+Copilot's footer shows premium requests. Chat and completions are unlimited on paid plans, so they are left out. A seat on usage-based billing has no metered quota, so it shows only its plan name.
+
+All usage endpoints are undocumented and may change. Parsers are tolerant, and a failed fetch keeps the last good numbers marked `(stale)`.
 
 ## Safety
 
@@ -70,6 +73,8 @@ export const myAdapter: PlanLimitsAdapter = {
 };
 ```
 
+`env.getPiApiKey(provider)` returns the key pi sends with requests. `env.readPiCredential(provider)` returns the stored login (read-only), for providers whose usage endpoint needs a different token than requests do, like Copilot.
+
 ## Development
 
 ```bash
@@ -79,7 +84,7 @@ pi -e . -p "/plan-limits"                        # one-off run without installin
 pi install /path/to/pi-plan-limits               # local dev install, then /reload after edits
 ```
 
-Parser tests run against recorded responses in `test/fixtures/` with tokens removed. The Codex fixture is synthetic, based on CodexBar's decoder, until a real response is recorded.
+Parser tests run against recorded responses in `test/fixtures/` with tokens removed. The Codex fixture and `copilot-user.json` (a paid plan) are synthetic, based on CodexBar, until real responses are recorded. `copilot-user-free.json` is a real Copilot Free response.
 
 ## Releasing
 
