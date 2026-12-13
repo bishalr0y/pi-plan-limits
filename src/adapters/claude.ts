@@ -126,17 +126,44 @@ function fromClaudeCodeJson(raw: string | undefined, source: string): ClaudeToke
   return { accessToken, expiresAt: num(o.expiresAt), plan: planName(str(o.subscriptionType), str(o.rateLimitTier)), source };
 }
 
-async function readToken(env: AdapterEnv): Promise<ClaudeToken | undefined> {
-  const kc = fromClaudeCodeJson(await keychainPassword(KEYCHAIN_SERVICE), "macOS Keychain");
-  if (kc) return kc;
-  const dir = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
-  const file = fromClaudeCodeJson(await readFile(join(dir, ".credentials.json"), "utf8").catch(() => undefined), "~/.claude/.credentials.json");
-  if (file) return file;
-  // pi's own `anthropic` OAuth login. pi manages that token itself; API keys
-  // (sk-ant-api…) cannot read plan usage, so only OAuth tokens qualify.
-  const piKey = await env.getPiApiKey("anthropic").catch(() => undefined);
-  if (piKey?.startsWith("sk-ant-oat")) return { accessToken: piKey, source: "pi auth (anthropic)" };
-  return undefined;
+export const NOT_LOGGED_IN = "no Claude login found (run `claude` and log in, or /login anthropic in pi)";
+
+export type TokenPick = { token: ClaudeToken } | { expired: ClaudeToken } | undefined;
+
+/**
+ * The first source with a token that has not expired. Sources are tried in
+ * order and only as needed. An expired token is skipped, so a leftover Claude
+ * Code login does not hide a working pi login; if every token found has
+ * expired, the first one is reported.
+ */
+export async function pickToken(sources: Array<() => Promise<ClaudeToken | undefined>>, now = Date.now()): Promise<TokenPick> {
+  let expired: ClaudeToken | undefined;
+  for (const source of sources) {
+    const t = await source().catch(() => undefined);
+    if (!t) continue;
+    if (t.expiresAt && t.expiresAt <= now) {
+      expired ??= t;
+      continue;
+    }
+    return { token: t };
+  }
+  return expired ? { expired } : undefined;
+}
+
+function readToken(env: AdapterEnv): Promise<TokenPick> {
+  return pickToken([
+    async () => fromClaudeCodeJson(await keychainPassword(KEYCHAIN_SERVICE), "macOS Keychain"),
+    async () => {
+      const dir = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
+      return fromClaudeCodeJson(await readFile(join(dir, ".credentials.json"), "utf8"), "~/.claude/.credentials.json");
+    },
+    // pi's own `anthropic` login, e.g. with pi-anthropic-auth. pi refreshes that
+    // token itself; API keys (sk-ant-api…) cannot read plan usage, so only OAuth tokens qualify.
+    async () => {
+      const piKey = await env.getPiApiKey("anthropic");
+      return piKey?.startsWith("sk-ant-oat") ? { accessToken: piKey, source: "pi auth (anthropic)" } : undefined;
+    },
+  ]);
 }
 
 // ---------- adapter ----------
@@ -149,17 +176,20 @@ export const claudeAdapter: PlanLimitsAdapter = {
   piProviders: ["pi-claude-cli", "anthropic", "claude-code"],
 
   async hasCredentials(env): Promise<CredentialCheck> {
-    const t = await readToken(env);
-    return t ? { ok: true, source: t.source } : { ok: false, reason: "no Claude Code OAuth login found (run `claude` and log in)" };
+    const pick = await readToken(env);
+    if (!pick) return { ok: false, reason: NOT_LOGGED_IN };
+    return { ok: true, source: "token" in pick ? pick.token.source : pick.expired.source };
   },
 
   async fetch(signal, env) {
-    const t = await readToken(env);
-    if (!t) throw new CredentialUnavailableError("no Claude Code OAuth login found");
-    if (t.plan) lastPlan = t.plan;
-    if (t.expiresAt && t.expiresAt <= Date.now()) {
+    const pick = await readToken(env);
+    if (!pick) throw new CredentialUnavailableError(NOT_LOGGED_IN);
+    if ("expired" in pick) {
+      if (pick.expired.plan) lastPlan = pick.expired.plan;
       throw new CredentialUnavailableError("Claude token expired; waiting for the claude CLI to renew it");
     }
+    const t = pick.token;
+    if (t.plan) lastPlan = t.plan;
     const body = await fetchJson(USAGE_URL, {
       signal,
       headers: {

@@ -41,12 +41,14 @@ pi install git:github.com/bishalr0y/pi-plan-limits
 
 | Adapter | pi providers | Windows | Credentials (read-only, in order) |
 |---|---|---|---|
-| Claude | `pi-claude-cli`, `anthropic`, `claude-code` | 5h, 7d, per-model weekly | `pi-claude-cli` message diagnostics (no request); Claude Code login (macOS Keychain, `~/.claude/.credentials.json`); pi `anthropic` OAuth |
+| Claude | `pi-claude-cli`, `anthropic`, `claude-code` | 5h, 7d, per-model weekly | `pi-claude-cli` message diagnostics (no request); Claude Code login (macOS Keychain, `~/.claude/.credentials.json`); pi `anthropic` OAuth (`/login anthropic`, e.g. with [pi-anthropic-auth](https://github.com/gotgenes/pi-anthropic-auth)) |
 | Codex | `openai-codex` | 5h, weekly | pi `openai-codex` login (`/login`) |
 | Cursor | `cursor` (from [pi-cursor-sdk](https://www.npmjs.com/package/pi-cursor-sdk)) | included usage per period (weekly/monthly) | `CURSOR_API_KEY`; cursor-agent login; Cursor app; pi `cursor` key |
 | Copilot | `github-copilot` | monthly AI credits, with counts in `/plan-limits` (Free plan: chat, completions) | GitHub token from pi `github-copilot` login (`/login`, incl. Enterprise); `COPILOT_GITHUB_TOKEN`; copilot.vim / Copilot CLI `~/.config/github-copilot/apps.json` |
 
 An adapter turns on only when pi has one of its providers registered. A provider without credentials is hidden from the footer and shown with the reason in `/plan-limits`.
+
+Claude works with Claude Code's login or pi's own `/login anthropic`, so [pi-anthropic-auth](https://github.com/gotgenes/pi-anthropic-auth) users need nothing else. An expired login is skipped for the next source; with a pi login the plan name (Pro, Max) is not known.
 
 Copilot's footer shows the share of monthly AI credits used. `/plan-limits` adds the count, e.g. `2,084 / 8,000 credits`, matching GitHub's billing page. Chat and completions are unlimited on paid plans, so they are left out. A seat on usage-based billing with no allowance has no metered quota, so it shows only its plan name. Only tokens shaped like GitHub's (`gho_`, `ghu_`, `ghp_`, `github_pat_`) are sent, and never through a redirect.
 

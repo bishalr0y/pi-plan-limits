@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claudeAdapter, parseRateLimitDiagnostic, parseUsageResponse, planName, snapshotFromMessage, windowLabel } from "../src/adapters/claude.ts";
+import { claudeAdapter, NOT_LOGGED_IN, parseRateLimitDiagnostic, pickToken, parseUsageResponse, planName, snapshotFromMessage, windowLabel } from "../src/adapters/claude.ts";
 import { fixture } from "./helpers.ts";
 
 test("endpoint: parses 5h + 7d, skips null codename windows", () => {
@@ -59,4 +59,47 @@ test("labels and plan names", () => {
   assert.equal(planName("max", "default_claude_max_20x"), "Max 20x");
   assert.equal(planName("pro", "default_claude_ai"), "Pro");
   assert.equal(planName(undefined, "x"), undefined);
+});
+
+// ---------- credential sources ----------
+
+const NOW = 1_800_000_000_000;
+const tok = (source: string, expiresAt?: number) => ({ accessToken: `sk-ant-oat-${source}`, source, ...(expiresAt ? { expiresAt } : {}) });
+
+test("credentials: first valid source wins, later sources are not read", async () => {
+  let piRead = false;
+  const pick = await pickToken([
+    async () => tok("keychain", NOW + 60_000),
+    async () => {
+      piRead = true;
+      return tok("pi");
+    },
+  ], NOW);
+  assert.deepEqual(pick, { token: tok("keychain", NOW + 60_000) });
+  assert.equal(piRead, false);
+});
+
+test("credentials: an expired Claude Code login falls through to pi's login", async () => {
+  const pick = await pickToken([
+    async () => tok("keychain", NOW - 1),
+    async () => undefined,
+    async () => tok("pi auth (anthropic)"),
+  ], NOW);
+  assert.deepEqual(pick, { token: tok("pi auth (anthropic)") });
+});
+
+test("credentials: only expired tokens reports the first one", async () => {
+  const pick = await pickToken([async () => tok("keychain", NOW - 1), async () => tok("file", NOW - 2), async () => undefined], NOW);
+  assert.deepEqual(pick, { expired: tok("keychain", NOW - 1) });
+});
+
+test("credentials: a failing source is skipped, nothing found is undefined", async () => {
+  assert.deepEqual(await pickToken([async () => { throw new Error("denied"); }, async () => tok("pi")], NOW), { token: tok("pi") });
+  assert.equal(await pickToken([async () => undefined], NOW), undefined);
+});
+
+test("credentials: message names both ways to log in", () => {
+  assert.match(NOT_LOGGED_IN, /run `claude`/);
+  assert.match(NOT_LOGGED_IN, /\/login anthropic/);
+  assert.equal(claudeAdapter.piProviders.includes("anthropic"), true);
 });
