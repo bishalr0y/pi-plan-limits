@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.2] - 2026-12-13
+
+### Fixed
+
+- Claude: an expired Claude Code login no longer hides pi's own `/login anthropic` login, e.g. with [pi-anthropic-auth](https://github.com/gotgenes/pi-anthropic-auth). The adapter skips expired tokens and uses the next login that works; it reports "expired" only when every login it finds has expired.
+
+### Changed
+
+- Claude: with no login, the message also suggests `/login anthropic`.
+
 ## [0.3.1] - 2026-12-12
 
 ### Added
