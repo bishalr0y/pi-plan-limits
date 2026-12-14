@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.1] - 2026-12-14
+
+### Changed
+
+- README documents the optional `account()` adapter method, which keeps accounts apart in the cache shared by pi windows. No code changes.
+
 ## [0.4.0] - 2026-12-14
 
 Far fewer usage requests, especially with many pi windows or `pi --print`. Thanks to u/slypheed for the report and [analysis](https://gist.github.com/slypheed-reddit/0dabc8c8f9e46af5deea55f33a4af59e) ([#3](https://github.com/bishalr0y/pi-plan-limits/issues/3)).
