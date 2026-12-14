@@ -8,7 +8,7 @@ A [pi](https://pi.dev) extension that shows how much of each AI subscription pla
 
 ![pi-plan-limits: /plan-limits report, footer and limit warning in pi](https://raw.githubusercontent.com/bishalr0y/pi-plan-limits/main/assets/hero.png)
 
-- **Footer** shows the active provider and follows `/model` switches. Percentages are green, turning yellow at 70% and red at 90%. Colours follow your pi theme.
+- **Footer** shows the active provider and follows `/model` switches. Percentages are green, turning yellow at 70% and red at 90%. Colours follow your pi theme. Too bright? See [Footer style](#footer-style).
 - **Warnings**: a one-time notice when a window reaches 90%, and another if it reaches 100%, with the time until it resets.
 - **`/plan-limits`** lists every provider you are logged in to, with plan name, all windows and absolute reset times. `/plan-limits refresh` skips the cache; `/plan-limits all` also lists providers you are not logged in to, with the reason.
 
@@ -22,6 +22,19 @@ It asks each provider's own usage endpoint, so the numbers are account-wide. Usa
 ![pi-plan-limits: /usage report, 30-day chart and today's total in the footer](https://raw.githubusercontent.com/bishalr0y/pi-plan-limits/main/assets/usage-hero.png)
 
 These numbers come from pi's session files (`~/.pi/agent/sessions`, `PI_CODING_AGENT_SESSION_DIR` or your `sessionDir` setting). Nothing is sent anywhere. Only pi sessions count: usage in the Claude, Codex or Cursor apps does not appear. Costs are the API prices pi recorded for each reply, not your subscription bill. Models pi has no price for show `—`. Sessions you have deleted no longer count.
+
+## Footer style
+
+If the footer is distracting, make it quieter. The setting applies to every pi window and is saved in `~/.pi/agent/pi-plan-limits/settings.json`.
+
+| Command | Footer |
+|---|---|
+| `/plan-limits style color` | Theme colours, bold percentages (default) |
+| `/plan-limits style subtle` | All dim, no bold. A limit turns yellow at 70% and red at 90% |
+| `/plan-limits style plain` | No colour or bold at all |
+| `/plan-limits bars off` | No mini bars (`bars on` brings them back) |
+
+`/plan-limits style` and `/plan-limits bars` without a value show the current setting. The environment variables `PI_PLAN_LIMITS_STYLE` and `PI_PLAN_LIMITS_BARS` override the file, e.g. from your dotfiles. The `/plan-limits` and `/usage` reports keep their colours, and so do the 90% and 100% warnings.
 
 ## Install
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Footer style for a quieter footer: `/plan-limits style subtle` shows everything dim until a limit reaches 70% (yellow) or 90% (red); `/plan-limits style plain` uses no colour or bold; `/plan-limits bars off` hides the mini bars. Saved for every pi window in `~/.pi/agent/pi-plan-limits/settings.json`; `PI_PLAN_LIMITS_STYLE` and `PI_PLAN_LIMITS_BARS` override it. Reports and limit warnings keep their colours.
+
+### Fixed
+
+- Shared-cache cleanup only removes its own files from `~/.pi/agent/pi-plan-limits/`, so other files there, like `settings.json`, are kept.
+
 ## [0.4.1] - 2026-12-14
 
 ### Changed

@@ -7,6 +7,7 @@ import { Box, Text } from "@earendil-works/pi-tui";
 import { loadAdapters } from "./adapters/index.ts";
 import { isIdle, SnapshotCache, type CachePolicy } from "./core/cache.ts";
 import { FileStore } from "./core/shared.ts";
+import { FOOTER_STYLES, footerTone, parseSettingsCommand, SettingsFile, type FooterStyle } from "./core/settings.ts";
 import {
   formatReport,
   formatStatus,
@@ -99,6 +100,22 @@ function paintWith(theme: Theme): UsagePaint {
   };
 }
 
+/**
+ * Footer colours for a style: `color` is paintWith as is; `subtle` shows
+ * everything dim except warning/critical levels; `plain` adds no styling.
+ * Only `color` uses bold.
+ */
+function footerPaintWith(theme: Theme, style: FooterStyle): UsagePaint {
+  const full = paintWith(theme);
+  if (style === "color") return full;
+  return (tone, text) => {
+    const how = footerTone(style, tone);
+    if (how === "none") return text;
+    if (how === "dim") return theme.fg("dim", text);
+    return theme.fg(tone === "critical" ? "error" : "warning", text);
+  };
+}
+
 /** Report entries survive a session reload as JSON; revive the dates. */
 interface StoredReport {
   entries?: ReportEntry[];
@@ -127,7 +144,9 @@ function reviveEntries(entries: ReportEntry[]): ReportEntry[] {
 export default async function planLimits(pi: ExtensionAPI, opts: PlanLimitsOptions = {}) {
   const all = await loadAdapters();
   const now = opts.now ?? Date.now;
-  const store = new FileStore(opts.cacheDir ?? join(getAgentDir(), "pi-plan-limits"), now);
+  const dataDir = opts.cacheDir ?? join(getAgentDir(), "pi-plan-limits");
+  const store = new FileStore(dataDir, now);
+  const settings = new SettingsFile(dataDir);
   const cache = new SnapshotCache(opts.policy, now, store);
   const startDelay = opts.startDelayMs ?? (() => Math.random() * START_JITTER_MS);
   let startTimer: ReturnType<typeof setTimeout> | undefined;
@@ -167,11 +186,12 @@ export default async function planLimits(pi: ExtensionAPI, opts: PlanLimitsOptio
 
   function renderUnsafe(ctx: ExtensionContext) {
     if (!ctx.hasUI) return;
-    const paint = paintWith(ctx.ui.theme);
+    const { footerStyle, footerBars } = settings.get();
+    const paint = footerPaintWith(ctx.ui.theme, footerStyle);
     const adapter = activeAdapter(ctx);
     const state = adapter ? cache.get(adapter.id) : undefined;
     const limits = adapter && state?.snapshot
-      ? formatStatus(state.snapshot, { stale: state.stale, paint, name: adapter.displayName })
+      ? formatStatus(state.snapshot, { stale: state.stale, paint, name: adapter.displayName, bars: footerBars })
       : "";
     ctx.ui.setStatus(STATUS_KEY, limits || undefined);
     const today = formatTodayStatus(todayTotals(usage.records()), paint);
@@ -367,14 +387,41 @@ export default async function planLimits(pi: ExtensionAPI, opts: PlanLimitsOptio
   });
 
   pi.registerCommand("plan-limits", {
-    description: "Show plan usage and reset times (`refresh` skips the cache, `all` includes providers you are not logged in to)",
+    description:
+      "Show plan usage and reset times (`refresh` skips the cache, `all` includes providers you are not logged in to; `style color|subtle|plain` and `bars on|off` set the footer look)",
     getArgumentCompletions: (prefix) => {
-      const options = ["refresh", "all", "refresh all"].filter((o) => o.startsWith(prefix.trim()));
+      const options = ["refresh", "all", "refresh all", ...FOOTER_STYLES.map((s) => `style ${s}`), "bars on", "bars off"].filter((o) =>
+        o.startsWith(prefix.trim()),
+      );
       return options.length ? options.map((o) => ({ value: o, label: o })) : null;
     },
     handler: async (args, ctx) => {
       ctxRef = ctx;
       touch();
+      const settingsCmd = parseSettingsCommand(args);
+      if (settingsCmd) {
+        const say = (text: string, level: "info" | "error" = "info") =>
+          ctx.hasUI ? ctx.ui.notify(text, level) : level === "error" ? console.error(text) : console.log(text);
+        const envNote = (name: string) => (process.env[name] ? ` (${name} is set and overrides this)` : "");
+        if (settingsCmd.invalid !== undefined) {
+          const valid = settingsCmd.kind === "style" ? FOOTER_STYLES.join(", ") : "on, off";
+          return say(`plan limits: unknown ${settingsCmd.kind} "${settingsCmd.invalid}", use ${valid}`, "error");
+        }
+        if (settingsCmd.kind === "style" && settingsCmd.style) {
+          if (!settings.set({ footerStyle: settingsCmd.style })) return say("plan limits: could not save the setting", "error");
+          say(`plan limits: footer style ${settingsCmd.style}${envNote("PI_PLAN_LIMITS_STYLE")}`);
+        } else if (settingsCmd.kind === "bars" && settingsCmd.bars !== undefined) {
+          if (!settings.set({ footerBars: settingsCmd.bars })) return say("plan limits: could not save the setting", "error");
+          say(`plan limits: footer bars ${settingsCmd.bars ? "on" : "off"}${envNote("PI_PLAN_LIMITS_BARS")}`);
+        } else {
+          const cur = settings.get();
+          say(settingsCmd.kind === "style"
+            ? `plan limits: footer style ${cur.footerStyle} (${FOOTER_STYLES.join(", ")})`
+            : `plan limits: footer bars ${cur.footerBars ? "on" : "off"}`);
+        }
+        render(ctx);
+        return;
+      }
       computeEnabled(ctx);
       const { refresh: force, all } = parseReportArgs(args);
       const active = activeAdapter(ctx);

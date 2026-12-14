@@ -152,3 +152,59 @@ test("five windows share one cache: one request per TTL", async (t) => {
   }
   assert.equal(requests(), 4); // five windows, 15 minutes: minutes 0, 5, 10, 15 (not 20)
 });
+
+test("footer style: color, subtle (colour only near a limit), plain; bars off; reports unchanged", async (t) => {
+  const { emit, ctx, commands, statuses, settle } = await setup(t);
+  // A theme that shows what was painted: <tone>text</tone>, **bold**.
+  const marked = { ...ctx(true), ui: { ...ctx(true).ui, theme: { bold: (s: string) => `**${s}**`, fg: (tone: string, s: string) => `<${tone}>${s}</${tone}>` } } };
+  const run = async (args: string) => {
+    await commands.get("plan-limits")!.handler(args, marked);
+    await settle();
+  };
+  await emit("session_start", marked);
+  const footer = () => statuses.get("plan-limits") ?? "";
+
+  // color (default): accent name, bold success percentage, coloured bar.
+  assert.match(footer(), /<accent>Copilot<\/accent>/);
+  assert.match(footer(), /\*\*<success>26%<\/success>\*\*/);
+
+  await run("style subtle");
+  assert.doesNotMatch(footer(), /\*\*|<accent>|<success>/);
+  assert.match(footer(), /<dim>Copilot<\/dim>.*<dim>26%<\/dim>/);
+
+  await run("style plain");
+  assert.doesNotMatch(footer(), /<|\*\*/);
+  assert.match(footer(), /^Copilot credits ━──── 26% ↻(Jan 1|Dec 31)$/);
+
+  await run("bars off");
+  assert.match(footer(), /^Copilot credits 26% ↻(Jan 1|Dec 31)$/);
+
+  // /plan-limits report keeps full colour whatever the footer style.
+  const notes: string[] = [];
+  const reportCtx = { ...marked, mode: "rpc", ui: { ...marked.ui, notify: (s: string) => void notes.push(s) } };
+  await commands.get("plan-limits")!.handler("", reportCtx);
+  assert.match(notes.join("\n"), /2,084 \/ 8,000 credits/);
+});
+
+test("footer style subtle: a limit at 90%+ still turns red", async (t) => {
+  const { emit, ctx, commands, statuses, settle } = await setup(t);
+  const body = structuredClone(fixture("copilot-user-paid.json")) as { quota_snapshots: { premium_interactions: { credits_used: number } } };
+  body.quota_snapshots.premium_interactions.credits_used = 7600; // 95%
+  t.mock.method(globalThis, "fetch", async () => Response.json(body));
+  const marked = { ...ctx(true), ui: { ...ctx(true).ui, theme: { bold: (s: string) => `**${s}**`, fg: (tone: string, s: string) => `<${tone}>${s}</${tone}>` } } };
+  await commands.get("plan-limits")!.handler("style subtle", marked);
+  await emit("session_start", marked);
+  await settle();
+  assert.match(statuses.get("plan-limits") ?? "", /<error>95%<\/error>/);
+  assert.doesNotMatch(statuses.get("plan-limits") ?? "", /\*\*/);
+});
+
+test("footer style: unknown values are rejected, nothing saved", async (t) => {
+  const { ctx, commands } = await setup(t);
+  const errors: string[] = [];
+  const c = { ...ctx(true), ui: { ...ctx(true).ui, notify: (s: string, level: string) => void (level === "error" && errors.push(s)) } };
+  await commands.get("plan-limits")!.handler("style neon", c);
+  await commands.get("plan-limits")!.handler("bars maybe", c);
+  assert.equal(errors.length, 2);
+  assert.match(errors[0]!, /unknown style "neon", use color, subtle, plain/);
+});
