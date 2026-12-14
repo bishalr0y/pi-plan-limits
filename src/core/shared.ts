@@ -156,8 +156,12 @@ export class FileStore implements SharedStore {
     this.pruned = true;
     try {
       for (const name of readdirSync(this.dir)) {
+        // Only this store's files: `<adapter>-<16 hex>.json|.lock` and their temp files.
+        // Anything else in the directory (e.g. settings.json) is left alone.
+        const tmp = /-[0-9a-f]{16}\.json\.\d+\.[0-9a-f-]+\.tmp$/.test(name);
+        if (!tmp && !/-[0-9a-f]{16}\.(json|lock)$/.test(name)) continue;
         const path = join(this.dir, name);
-        const stale = name.endsWith(".tmp") ? this.lockStaleMs : PRUNE_AFTER_MS;
+        const stale = tmp ? this.lockStaleMs : PRUNE_AFTER_MS;
         if (this.now() - statSync(path).mtimeMs >= stale) unlinkSync(path);
       }
     } catch {
