@@ -5,7 +5,8 @@ import * as piAgent from "@earendil-works/pi-coding-agent";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 import { Box, Text } from "@earendil-works/pi-tui";
 import { loadAdapters } from "./adapters/index.ts";
-import { isIdle, SnapshotCache } from "./core/cache.ts";
+import { isIdle, SnapshotCache, type CachePolicy } from "./core/cache.ts";
+import { FileStore } from "./core/shared.ts";
 import {
   formatReport,
   formatStatus,
@@ -30,6 +31,20 @@ const USAGE_STATUS_KEY = "plan-usage";
 const USAGE_ENTRY = "plan-usage-report";
 /** Footer re-render (countdowns) and TTL-gated refresh of the active provider. */
 const TICK_MS = 60_000;
+/** No input and no running agent for this long: background polling stops until the next input. */
+export const PAUSE_AFTER_MS = 60 * 60_000;
+/** First background fetch after start waits up to this long, so windows opened together don't fire at once. */
+const START_JITTER_MS = 10_000;
+
+/** Test seams; pi calls the extension with `pi` only. */
+export interface PlanLimitsOptions {
+  /** Directory for the cache shared between pi processes. Default: `<agent dir>/pi-plan-limits`. */
+  cacheDir?: string;
+  /** Delay before the first background fetch. Default: random up to 10 s. */
+  startDelayMs?: () => number;
+  now?: () => number;
+  policy?: Partial<CachePolicy>;
+}
 
 /** Standard ANSI colours (SGR 31–36, 91–96): the same hues in any terminal theme. */
 const ANSI = { red: 31, green: 32, yellow: 33, blue: 34, magenta: 35, cyan: 36, brightBlue: 94, brightMagenta: 95 } as const;
@@ -109,9 +124,13 @@ function reviveEntries(entries: ReportEntry[]): ReportEntry[] {
   );
 }
 
-export default async function planLimits(pi: ExtensionAPI) {
+export default async function planLimits(pi: ExtensionAPI, opts: PlanLimitsOptions = {}) {
   const all = await loadAdapters();
-  const cache = new SnapshotCache();
+  const now = opts.now ?? Date.now;
+  const store = new FileStore(opts.cacheDir ?? join(getAgentDir(), "pi-plan-limits"), now);
+  const cache = new SnapshotCache(opts.policy, now, store);
+  const startDelay = opts.startDelayMs ?? (() => Math.random() * START_JITTER_MS);
+  let startTimer: ReturnType<typeof setTimeout> | undefined;
   let enabled: PlanLimitsAdapter[] = [];
   let ctxRef: ExtensionContext | undefined;
   let ticker: ReturnType<typeof setInterval> | undefined;
@@ -164,10 +183,13 @@ export default async function planLimits(pi: ExtensionAPI) {
   }
 
   /** Last time the user did something; background polls slow down when idle. */
-  let lastActivity = Date.now();
+  let lastActivity = now();
+  let agentRunning = false;
   const touch = () => {
-    lastActivity = Date.now();
+    lastActivity = now();
   };
+  /** Nobody has used this window for an hour and no agent runs: no background requests. */
+  const paused = () => !agentRunning && now() - lastActivity >= PAUSE_AFTER_MS;
 
   async function refreshActive(ctx: ExtensionContext, opts: { idle?: boolean } = {}) {
     const adapter = activeAdapter(ctx);
@@ -204,6 +226,8 @@ export default async function planLimits(pi: ExtensionAPI) {
     const snap = adapter?.fromAssistantMessage?.(message);
     if (!adapter || !snap) return false;
     cache.put(adapter.id, snap);
+    // Free numbers: let other pi windows use them instead of asking.
+    void cache.share(adapter, env).catch(() => {});
     if (ctxRef) alert(ctxRef, adapter);
     return true;
   }
@@ -229,31 +253,50 @@ export default async function planLimits(pi: ExtensionAPI) {
       if (!id || seeded.has(id)) continue;
       if (ingestMessage(entry.message)) seeded.add(id);
     }
+    // Headless runs (pi --print, RPC) have no footer: no background requests or scans.
+    // /plan-limits and /usage still work when run explicitly.
+    if (!ctx.hasUI) return;
     render(ctx);
-    void refreshActive(ctx);
+    // Show what other pi windows already know, then fetch after a short random delay.
+    const active = activeAdapter(ctx);
+    if (active) void cache.load(active, env).then(() => render(ctx), () => {});
+    if (startTimer) clearTimeout(startTimer);
+    startTimer = setTimeout(() => {
+      startTimer = undefined;
+      if (ctxRef) void refreshActive(ctxRef);
+    }, startDelay());
+    startTimer.unref?.();
     rescanUsage(ctx);
     if (ticker) clearInterval(ticker);
     ticker = setInterval(() => {
       if (!ctxRef) return;
       render(ctxRef);
-      void refreshActive(ctxRef, { idle: isIdle(lastActivity) });
+      if (!paused()) void refreshActive(ctxRef, { idle: isIdle(lastActivity, now()) });
       // Picks up other pi windows and rolls the footer over at midnight.
       rescanUsage(ctxRef);
     }, TICK_MS);
     ticker.unref?.();
   });
 
-  pi.on("input", async () => {
+  pi.on("input", async (_event, ctx) => {
+    const wasPaused = paused();
     touch();
+    // Back from a long break: one refresh (TTL- and cache-gated) instead of waiting for the ticker.
+    if (wasPaused && ctx.hasUI) {
+      ctxRef = ctx;
+      void refreshActive(ctx);
+    }
   });
 
   pi.on("agent_start", async () => {
+    agentRunning = true;
     touch();
   });
 
   pi.on("model_select", async (_event, ctx) => {
     ctxRef = ctx;
     touch();
+    if (!ctx.hasUI) return;
     render(ctx);
     void refreshActive(ctx);
   });
@@ -266,13 +309,17 @@ export default async function planLimits(pi: ExtensionAPI) {
 
   pi.on("agent_settled", async (_event, ctx) => {
     ctxRef = ctx;
+    agentRunning = false;
     touch();
+    if (!ctx.hasUI) return;
     void refreshActive(ctx);
   });
 
   pi.on("session_shutdown", async () => {
     if (ticker) clearInterval(ticker);
     ticker = undefined;
+    if (startTimer) clearTimeout(startTimer);
+    startTimer = undefined;
     ctxRef = undefined;
   });
 
@@ -342,6 +389,7 @@ export default async function planLimits(pi: ExtensionAPI) {
           const s = cache.get(adapter.id);
           let note = s.stale && s.error ? `last refresh failed: ${s.error}` : undefined;
           if (result === "backoff") note = `${note ? `${note}; ` : ""}backing off, will retry later`;
+          if (result === "busy") note = `${note ? `${note}; ` : ""}another pi window is refreshing; showing the last numbers`;
           return { ...base, snapshot: s.snapshot, stale: s.stale, note };
         }),
       );

@@ -48,6 +48,13 @@ export interface PlanLimitsAdapter {
   /** pi provider IDs this adapter serves. */
   piProviders: string[];
   hasCredentials(env: AdapterEnv): Promise<CredentialCheck>;
+  /**
+   * Something that identifies the account the next fetch would use (a token
+   * or account ID). Only ever hashed, never stored; it keeps different
+   * accounts apart in the cache shared between pi processes. Without it all
+   * logins of this adapter share one entry.
+   */
+  account?(env: AdapterEnv): Promise<string | undefined>;
   fetch(signal: AbortSignal, env: AdapterEnv): Promise<PlanSnapshot>;
   /**
    * Optional free data source: inspect a finished assistant message from one

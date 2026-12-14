@@ -163,6 +163,13 @@ export const cursorAdapter: PlanLimitsAdapter = {
     return { ok: false, reason: "no Cursor login found (set CURSOR_API_KEY, /login cursor, or log in to cursor-agent)" };
   },
 
+  async account(env) {
+    const [c] = await orderedCandidates(env);
+    if (!c) return undefined;
+    // Access tokens rotate; their subject names the account.
+    return c.kind === "accessToken" ? (str(decodeJwtPayload(c.value)?.sub) ?? c.value) : c.value;
+  },
+
   async fetch(signal, env) {
     let lastErr: unknown;
     for (const cred of await orderedCandidates(env)) {

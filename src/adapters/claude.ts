@@ -181,6 +181,11 @@ export const claudeAdapter: PlanLimitsAdapter = {
     return { ok: true, source: "token" in pick ? pick.token.source : pick.expired.source };
   },
 
+  async account(env) {
+    const pick = await readToken(env);
+    return pick && ("token" in pick ? pick.token.accessToken : pick.expired.accessToken);
+  },
+
   async fetch(signal, env) {
     const pick = await readToken(env);
     if (!pick) throw new CredentialUnavailableError(NOT_LOGGED_IN);

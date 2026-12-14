@@ -80,6 +80,11 @@ export const codexAdapter: PlanLimitsAdapter = {
     return { ok: true, source: "pi auth (openai-codex)" };
   },
 
+  async account(env) {
+    const token = await env.getPiApiKey(PI_PROVIDER).catch(() => undefined);
+    return token && (accountIdFromToken(token) ?? token);
+  },
+
   async fetch(signal, env) {
     // pi owns this OAuth login and refreshes it itself when resolving the key.
     const token = await env.getPiApiKey(PI_PROVIDER).catch(() => undefined);

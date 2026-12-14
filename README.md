@@ -58,7 +58,19 @@ All usage endpoints are undocumented and may change. Parsers are tolerant, and a
 
 - **Credentials are only read.** Claude Code's OAuth token is never refreshed: refreshing rotates the refresh token and logs the `claude` CLI out. When it has expired, the footer goes stale until the CLI renews it.
 - Each credential is sent only to its own provider's usage endpoint. Tokens are never logged, stored or put in error messages. Cursor access tokens minted from an API key are cached in memory only.
-- Requests: at most one per provider every 5 minutes while you work, every 20 minutes after 10 idle minutes. After errors it backs off (2 min, doubling, up to 1 h). After HTTP 429 it backs off for at least 10 min or `Retry-After`. With `pi-claude-cli`, Claude numbers come free with each response.
+
+## Requests
+
+Only the provider of the model you are using is checked in the background. Every other provider is asked only when you run `/plan-limits`.
+
+- **At most one request per provider every 5 minutes for all pi windows together**, every 20 minutes after 10 minutes without input. pi windows share their numbers through small files in `~/.pi/agent/pi-plan-limits/`, holding usage numbers and a short hash of the account, never a token. Only one window asks at a time; the others reuse its answer.
+- **Idle windows stop.** After an hour without input and with no agent running, a window makes no requests until you type again.
+- **Headless runs never poll.** `pi --print` and other runs without a UI make no background requests; `/plan-limits` still works there when you run it.
+- **Windows opened together don't burst.** The first check after start waits up to 10 seconds, and uses numbers other windows already have.
+- **Errors back off everywhere.** After an error every window waits (2 min, doubling, up to 1 h); after HTTP 429 at least 10 min or `Retry-After`.
+- With `pi-claude-cli`, Claude numbers come free with each response, and other windows reuse them.
+
+To see every usage request, set `PI_PLAN_LIMITS_DEBUG=/path/to/log`: each one appends a line with the time, process and provider.
 
 ## Adding a provider
 

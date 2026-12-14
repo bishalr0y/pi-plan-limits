@@ -194,6 +194,11 @@ export const copilotAdapter: PlanLimitsAdapter = {
     return "cred" in r ? { ok: true, source: r.cred.source } : { ok: false, reason: r.reason };
   },
 
+  async account(env) {
+    const r = await resolveCred(env);
+    return "cred" in r ? `${r.cred.url} ${r.cred.token}` : undefined;
+  },
+
   async fetch(signal, env) {
     const r = await resolveCred(env);
     if (!("cred" in r)) throw new CredentialUnavailableError(r.reason);
