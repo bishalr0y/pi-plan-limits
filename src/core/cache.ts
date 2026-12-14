@@ -2,7 +2,8 @@ import { appendFileSync } from "node:fs";
 import { sharedKey, type SharedEntry, type SharedStore } from "./shared.ts";
 import { HttpError, CredentialUnavailableError, type AdapterEnv, type PlanLimitsAdapter, type PlanSnapshot } from "./types.ts";
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms).unref?.());
+// Not unref'd: the wait is short (lockWaitMs) and must finish even when nothing else keeps Node running.
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** With PI_PLAN_LIMITS_DEBUG=<file>, one line per usage request is appended there. */
 function logRequest(adapterId: string): void {
