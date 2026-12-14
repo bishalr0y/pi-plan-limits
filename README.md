@@ -83,9 +83,12 @@ export const myAdapter: PlanLimitsAdapter = {
   piProviders: ["my-provider"],
   async hasCredentials(env) { /* { ok: true, source } | { ok: false, reason } */ },
   async fetch(signal, env) { /* PlanSnapshot */ },
+  async account(env) { /* optional: token or account ID the next fetch uses */ },
   fromAssistantMessage(message) { /* optional: free data from responses */ },
 };
 ```
+
+`account(env)` keeps different accounts apart in the cache shared by pi windows. Its value is only hashed, never stored. Without it, all logins of the adapter share one cache entry.
 
 `env.getPiApiKey(provider)` returns the key pi sends with requests. `env.readPiCredential(provider)` returns the stored login (read-only), for providers whose usage endpoint needs a different token than requests do, like Copilot.
 
