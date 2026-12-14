@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.4.0] - 2026-12-14
+
+Far fewer usage requests, especially with many pi windows or `pi --print`. Thanks to u/slypheed for the report and [analysis](https://gist.github.com/slypheed-reddit/0dabc8c8f9e46af5deea55f33a4af59e) ([#3](https://github.com/bishalr0y/pi-plan-limits/issues/3)).
+
+### Changed
+
+- All pi windows share one cache per provider and account, in `~/.pi/agent/pi-plan-limits/`. Only one window asks at a time, the others reuse its numbers, and a rate limit or error backs off every window. The files hold usage numbers and a short account hash, never tokens.
+- Runs without a UI (`pi --print`, RPC) make no background requests and skip the session-file scan. `/plan-limits` and `/usage` still work there.
+- A window idle for an hour with no agent running stops checking until the next input.
+- The first check after start waits up to 10 seconds and starts from numbers other windows already have, so windows opened together don't fire at once.
+- Free Claude numbers from `pi-claude-cli` are shared with other windows.
+
+### Added
+
+- `PI_PLAN_LIMITS_DEBUG=<file>` logs every usage request.
+- README section on when and how often requests happen.
+
 ## [0.3.2] - 2026-12-13
 
 ### Fixed
