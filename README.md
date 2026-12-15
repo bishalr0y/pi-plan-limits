@@ -1,6 +1,7 @@
 # pi-plan-limits
 
 [![npm](https://img.shields.io/npm/v/pi-plan-limits?color=c6a0f6&label=npm)](https://www.npmjs.com/package/pi-plan-limits)
+[![downloads](https://img.shields.io/npm/dw/pi-plan-limits?color=a6da95&label=downloads)](https://www.npmjs.com/package/pi-plan-limits)
 [![CI](https://github.com/bishalr0y/pi-plan-limits/actions/workflows/ci.yml/badge.svg)](https://github.com/bishalr0y/pi-plan-limits/actions/workflows/ci.yml)
 [![license](https://img.shields.io/npm/l/pi-plan-limits?color=8aadf4)](LICENSE)
 
